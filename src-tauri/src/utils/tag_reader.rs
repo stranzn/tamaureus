@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::models::ExtractedTrack;
 
-const DEFAULT_COVER: &[u8] = include_bytes!("../../../public/default-cover.png");
+pub(crate) const DEFAULT_COVER: &[u8] = include_bytes!("../../../public/default-cover.png");
 
 #[allow(dead_code)]
 pub fn extract_track_metadata(path: &str) -> Result<ExtractedTrack, String> {

@@ -64,6 +64,17 @@ pub fn run() {
             let audio_player = AudioPlayer::new(app.handle().clone());
             app.manage(audio_player);
 
+            // running yt-dlp downloads, so they can be cancelled
+            app.manage(utils::download_track::DownloadJobs::default());
+
+            // clear leftovers from downloads interrupted by a previous shutdown/crash
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = utils::download_track::cleanup_download_dirs(&handle).await {
+                    eprintln!("download cleanup failed: {e}");
+                }
+            });
+
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -126,14 +137,14 @@ pub fn run() {
             player::get_playback_state,
             player::seek_track,
             player::get_position,
-            // yt-dlp functions
+            // downloader functions
+            utils::ytdlp_controller::get_download_dependencies,
+            utils::ytdlp_controller::install_download_tool,
             utils::ytdlp_controller::check_ytdlp_update,
-            utils::ytdlp_controller::download_ytdlp,
-            utils::ytdlp_controller::get_ytdlp_status,
             utils::download_track::download_song,
+            utils::download_track::cancel_song_download,
             utils::download_track::confirm_track_import,
             utils::download_track::discard_pending_download,
-
         ])
         .run(tauri::generate_context!())
         .expect("error running tauri application");
