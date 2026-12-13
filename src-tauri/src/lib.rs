@@ -49,7 +49,7 @@ pub fn run() {
                 .expect("Failed to run migrations");
 
             let app_queue = tauri::async_runtime::block_on(
-                crate::playback_queue::AppQueue::load_from_db(&pool),
+                crate::playback_queue::AppQueue::load(&pool),
             )
             .expect("Failed to load queue");
 
@@ -96,15 +96,16 @@ pub fn run() {
             db::delete_playlist,
             // queue functions
             playback_queue::commands::queue_get,
-            playback_queue::commands::queue_add_track,
-            playback_queue::commands::queue_play_now,
-            playback_queue::commands::queue_remove_track,
+            playback_queue::commands::queue_play,
+            playback_queue::commands::queue_play_next,
+            playback_queue::commands::queue_add,
+            playback_queue::commands::queue_remove,
+            playback_queue::commands::queue_move,
             playback_queue::commands::queue_clear,
-            playback_queue::commands::queue_set_position,
+            playback_queue::commands::queue_jump,
+            playback_queue::commands::queue_advance,
             playback_queue::commands::queue_set_repeat,
-            playback_queue::commands::queue_toggle_shuffle,
-            playback_queue::commands::queue_move_track,
-            playback_queue::commands::queue_replace,
+            playback_queue::commands::queue_set_shuffle,
             // user config functions
             user_config::save_music_dir,
             user_config::load_music_dir,

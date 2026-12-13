@@ -2,11 +2,11 @@ import { createSignal, createMemo, createRoot, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-/*
-  Features left to do:
-  - Add skiping to next/previous track functionality
-  - Handle end of track (auto play next?)
-*/
+const FALLBACK_COVER =
+  "https://media.tenor.com/ifD1GaekwpoAAAAi/uma-musume-agnes-tachyon.gif";
+
+const coverUrl = (base64: string | null | undefined, mime: string | null | undefined) =>
+  base64 ? `data:${mime || "image/jpeg"};base64,${base64}` : FALLBACK_COVER;
 
 function createPlayerStore() {
   // ── Core playback state ────────────────────────────────────────────────
@@ -26,9 +26,7 @@ function createPlayerStore() {
 
   const [songTitle, setSongTitle] = createSignal("Song Title");
   const [artistName, setArtistName] = createSignal("Artist Name");
-  const [albumCover, setAlbumCover] = createSignal(
-    "https://media.tenor.com/ifD1GaekwpoAAAAi/uma-musume-agnes-tachyon.gif",
-  );
+  const [albumCover, setAlbumCover] = createSignal(FALLBACK_COVER);
 
   // Versioning to prevent stale position updates after seek
   let localVersion = 0;
@@ -56,7 +54,8 @@ function createPlayerStore() {
   const setupTrackEndedListener = async () => {
     const unlisten = await listen<null>("track_ended", async () => {
       const { queueStore } = await import("./queueStore");
-      await queueStore.skipNext();
+      // auto = true: the song finished by itself (repeat-one replays it)
+      await queueStore.skipNext(true);
     });
     onCleanup(() => unlisten());
   };
@@ -82,15 +81,20 @@ function createPlayerStore() {
     }
   };
 
-  const loadAndPlay = async (
+  // loads a song into the audio engine; `autoplay` false = load it paused (e.g. on startup).
+  // returns false when the file couldn't be opened/decoded (moved, deleted, corrupt)
+  const loadTrack = async (
     path: string,
     title: string,
     artist: string,
-    thumbnailBase64: string,
-    thumbnailMime: string,
-  ) => {
+    thumbnailBase64: string | null,
+    thumbnailMime: string | null,
+    autoplay = true,
+  ): Promise<boolean> => {
     try {
-      const realDuration = await invoke<number>("play_track", { path });
+      const realDuration = await invoke<number>(autoplay ? "play_track" : "load_track", {
+        path,
+      });
 
       // Reset sync state for new track
       localVersion = 0;
@@ -100,14 +104,40 @@ function createPlayerStore() {
       setSongTitle(title || "Unknown");
       setArtistName(artist || "");
       setDuration(realDuration);
-      setAlbumCover(`data:${thumbnailMime};base64,${thumbnailBase64}`);
+      setAlbumCover(coverUrl(thumbnailBase64, thumbnailMime));
       setCurrentTime(0);
-      setIsPlaying(true);
-
-      console.log(`Playing track: ${title} by ${artist}`);
+      setIsPlaying(autoplay);
+      return true;
     } catch (e) {
-      console.error("Failed to load track:", e);
+      console.error(`Failed to load ${path}:`, e);
+      return false;
     }
+  };
+
+  const loadAndPlay = (
+    path: string,
+    title: string,
+    artist: string,
+    thumbnailBase64: string | null,
+    thumbnailMime: string | null,
+  ) => loadTrack(path, title, artist, thumbnailBase64, thumbnailMime, true);
+
+  // nothing left to play: silence the engine and clear the now-playing bar
+  const reset = async () => {
+    try {
+      await invoke("stop_track");
+    } catch (e) {
+      console.error("Stop failed:", e);
+    }
+    localVersion = 0;
+    setPreviewTime(null);
+    setCurrentPath(null);
+    setSongTitle("Nothing playing");
+    setArtistName("");
+    setAlbumCover(FALLBACK_COVER);
+    setDuration(0);
+    setCurrentTime(0);
+    setIsPlaying(false);
   };
 
   const pauseAudio = async () => {
@@ -222,7 +252,9 @@ function createPlayerStore() {
     previewSeek,
     commitSeek,
     seek,
+    loadTrack,
     loadAndPlay,
+    reset,
     pauseAudio,
     resumeAudio,
     skip,

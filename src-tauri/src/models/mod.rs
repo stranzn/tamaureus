@@ -80,19 +80,21 @@ pub struct PlaylistPreview {
     pub thumb4_mime: Option<String>,
 }
 
-#[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
-pub struct QueueItem {
-    pub queue_item_id: i64,
-    pub position: i64,
-    pub track_id: i64,
+#[derive(Debug, Serialize, Deserialize)]
+pub struct QueueResponse {
+    // play order; None when only the current song / settings changed (the UI keeps its copy)
+    pub items: Option<Vec<QueueItemWithTrack>>,
+    // queue_item_id of the playing song (an id, not an index, so it can't drift)
+    pub current_item_id: Option<i64>,
+    pub repeat_mode: String, // "none", "one", "all"
+    pub shuffle_enabled: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct QueueResponse {
-    pub items: Vec<QueueItemWithTrack>,
-    pub current_position: usize,
-    pub repeat_mode: String,    // "none", "one", "all"
-    pub shuffle_enabled: bool,
+pub struct AdvanceResponse {
+    pub queue: QueueResponse,
+    // true when the end of the queue was reached with repeat off
+    pub ended: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
@@ -100,7 +102,7 @@ pub struct QueueItemWithTrack {
     pub queue_item_id: i64,
     pub position: i64,
     pub track_id: i64,
-    
+
     // track w/ metadata
     pub title: String,
     pub file_path: String,
@@ -112,13 +114,6 @@ pub struct QueueItemWithTrack {
     pub thumbnail_base64: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail_mime: Option<String>,
-}
-
-#[derive(Debug, Serialize, Deserialize, FromRow)]
-pub struct QueueStateRow {
-    pub current_position: Option<i64>,
-    pub repeat_mode: Option<String>,
-    pub shuffle_enabled: Option<bool>,
 }
 
 #[derive(Clone)]

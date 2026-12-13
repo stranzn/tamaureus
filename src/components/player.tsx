@@ -12,7 +12,6 @@ export default function Player() {
     songTitle, artistName, albumCover, 
     duration, displayTime,
     togglePlay, setVolumeLevel, toggleMute, 
-    seek, skip, 
     previewSeek, commitSeek,
     setIsDragging,
   } = playerStore;
@@ -45,6 +44,10 @@ export default function Player() {
             onEndDrag={() => setIsDragging(false)}
             onPrev={() => queueStore.skipPrev()}
             onNext={() => queueStore.skipNext()}
+            shuffle={queueStore.shuffleEnabled()}
+            repeat={queueStore.repeatMode()}
+            onToggleShuffle={() => queueStore.toggleShuffle()}
+            onCycleRepeat={() => queueStore.cycleRepeat()}
           />
         </div>
 
