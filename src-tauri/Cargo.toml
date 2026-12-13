@@ -30,8 +30,7 @@ lofty = "0.22.4"
 rodio = { version = "0.21.1", default-features = true, features = ["symphonia-all"] }
 symphonia = {version = "0.5.5", features = ["all"] }
 chrono = "0.4.42"
-tokio = { version = "1.40", features = ["fs", "io-util", "process"] }
-id3 = "1.17"
+tokio = { version = "1.40", features = ["fs", "io-util", "process", "macros", "sync", "time"] }
 
 base64 = "0.22"
 
@@ -39,6 +38,8 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "str
 futures-util = "0.3"
 sha2 = "0.11"
 hex = "0.4"
+flate2 = "1.1.11"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 tokio = { version = "1.40", features = ["macros", "rt"] }

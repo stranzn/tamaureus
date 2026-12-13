@@ -25,6 +25,8 @@ interface ModalProps {
   source?: "local" | "download"; // defaults to "local"
   onConfirmed?: (result: { id: number; duplicate: boolean }) => void;
   onCancelled?: () => void;
+  // download only: modal closed via backdrop/Escape, file kept for reviewing later
+  onClosed?: () => void;
 }
 
 export function musicUpload() {
@@ -105,6 +107,9 @@ export function musicUpload() {
     const [title, setTitle] = createSignal<string>("");
     const [artist, setArtist] = createSignal<string>("");
     const [album, setAlbum] = createSignal<string>("");
+    const [saving, setSaving] = createSignal(false);
+    const [saveError, setSaveError] = createSignal<string | null>(null);
+    const isDownload = () => props.source === "download";
 
     createEffect(() => {
       if (!open()) return;
@@ -112,10 +117,18 @@ export function musicUpload() {
       setTitle(props.title ?? "");
       setArtist(props.artist ?? "");
       setAlbum(props.album ?? "");
+      setSaveError(null);
     });
 
     const saveTrack = async () => {
-      if (props.source === "download") {
+      if (saving()) return;
+      if (isDownload()) {
+        if (!title().trim()) {
+          setSaveError("Title can't be empty.");
+          return;
+        }
+        setSaving(true);
+        setSaveError(null);
         try {
           const payload = {
             file_path: props.filePath,
@@ -139,7 +152,9 @@ export function musicUpload() {
           closeModal();
         } catch (err) {
           console.error("Confirm import error:", err);
-          alert("Failed to save track.");
+          setSaveError(`Failed to add track: ${String(err)}`);
+        } finally {
+          setSaving(false);
         }
         return;
       }
@@ -215,8 +230,19 @@ export function musicUpload() {
       }
     };
 
+    // backdrop click / Escape: for a download, just close and keep the file so the
+    // user can review it later; a stray click must not throw a finished download away
+    const handleDismiss = () => {
+      if (isDownload()) {
+        props.onClosed?.();
+        closeModal();
+      } else {
+        handleCancel();
+      }
+    };
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleCancel();
+      if (e.key === "Escape" && open()) handleDismiss();
     };
 
     document.addEventListener("keydown", onKeyDown);
@@ -226,7 +252,7 @@ export function musicUpload() {
       <Portal>
         <Show when={open()}>
           <div
-            onClick={handleCancel}
+            onClick={handleDismiss}
             class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md transition-opacity"
           >
             <div
@@ -344,16 +370,22 @@ export function musicUpload() {
                   </div>
                 </div>
 
+                <Show when={saveError()}>
+                  <p class="mt-6 text-sm text-red-400 break-words">{saveError()}</p>
+                </Show>
+
                 <div class="mt-10 flex justify-end gap-3">
                   <button
                     onClick={handleCancel}
-                    class="rounded-full px-6 py-2.5 text-sm font-medium text-secondary transition-colors hover:bg-muted hover:text-content"
+                    disabled={saving()}
+                    class="rounded-full px-6 py-2.5 text-sm font-medium text-secondary transition-colors hover:bg-muted hover:text-content disabled:opacity-40"
                   >
-                    Cancel
+                    {isDownload() ? "Discard" : "Cancel"}
                   </button>
 
                   <button
                     onClick={saveTrack}
+                    disabled={saving()}
                     style={{
                       "background-color": "var(--accent)",
                       "box-shadow": "0 10px 30px -10px var(--accent)",
@@ -364,7 +396,11 @@ export function musicUpload() {
                       ${getTextContrastClass()} 
                     `}
                   >
-                    Save Changes
+                    {isDownload()
+                      ? saving()
+                        ? "Adding..."
+                        : "Add to Library"
+                      : "Save Changes"}
                   </button>
                 </div>
               </div>
