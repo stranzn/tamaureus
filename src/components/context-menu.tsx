@@ -1,12 +1,19 @@
-import { Show } from "solid-js";
+import { For, Show, type Component } from "solid-js";
 import { Trash } from "lucide-solid";
+
+export interface ContextMenuAction {
+  label: string;
+  icon?: Component<{ size?: number }>;
+  onClick: () => void;
+}
 
 interface ContextMenuProps {
   show: boolean;
   x: number;
   y: number;
   title?: string;
-  deleteLabel?: string; // ← add this, defaults to "Delete Track"
+  deleteLabel?: string; // defaults to "Delete Track"
+  actions?: ContextMenuAction[]; // shown above the delete action
   onClose: () => void;
   onDelete: () => void;
 }
@@ -28,6 +35,21 @@ export default function ContextMenu(props: ContextMenuProps) {
           {props.title || "Options"}
         </div>
 
+        <For each={props.actions ?? []}>
+          {(action) => (
+            <button
+              onClick={() => {
+                action.onClick();
+                props.onClose();
+              }}
+              class="w-full text-left px-4 py-2.5 text-sm flex items-center gap-3 text-[var(--color-content)] hover:bg-[var(--color-muted)] transition-colors cursor-pointer outline-none"
+            >
+              <Show when={action.icon}>{(Icon) => <Dynamic icon={Icon()} />}</Show>
+              <span>{action.label}</span>
+            </button>
+          )}
+        </For>
+
         {/* Delete Action */}
         <button
           onClick={() => {
@@ -42,4 +64,8 @@ export default function ContextMenu(props: ContextMenuProps) {
       </div>
     </Show>
   );
+}
+function Dynamic(props: { icon: Component<{ size?: number }> }) {
+  const Icon = props.icon;
+  return <Icon size={16} />;
 }

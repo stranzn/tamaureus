@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import { Search, Plus, LayoutGrid, List } from "lucide-solid";
+import { Search, Plus, LayoutGrid, List, ListStart, ListPlus } from "lucide-solid";
 import ContextMenu from "../components/context-menu";
 import PlaylistGrid from "../components/library/PlaylistGrid";
 import TrackGrid from "../components/library/TrackGrid";
@@ -16,7 +16,7 @@ export default function Library() {
     playlistContextMenu, setPlaylistContextMenu,
     handleContextMenu, handlePlaylistContextMenu,
     handleDelete, handleDeletePlaylist,
-    handleTrackClick, selectAudioFiles, createPlaylist,
+    handleTrackClick, playTrackNext, addTrackToQueue, selectAudioFiles, createPlaylist,
     Modal, currentUploadPath, meta,
     navigate,
   } = useLibrary();
@@ -140,6 +140,10 @@ export default function Library() {
         x={contextMenu().x}
         y={contextMenu().y}
         title={contextMenu().track?.title}
+        actions={[
+          { label: "Play next", icon: ListStart, onClick: playTrackNext },
+          { label: "Add to queue", icon: ListPlus, onClick: addTrackToQueue },
+        ]}
         onClose={() => setContextMenu({ ...contextMenu(), show: false })}
         onDelete={handleDelete}
       />

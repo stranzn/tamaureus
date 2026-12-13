@@ -9,7 +9,7 @@ import { queueStore } from "../store/queueStore";
 import { deleteFilesOnRemove } from "../store/settingsStore";
 
 export function useLibrary() {
-  const { loadAndPlay, currentPath, isPlaying, pauseAudio, resumeAudio } =
+  const { currentPath, isPlaying, pauseAudio, resumeAudio } =
     playerStore;
   const navigate = useNavigate();
   const { Modal, openModal } = musicUpload();
@@ -138,11 +138,13 @@ export function useLibrary() {
     if (!confirmed) return;
 
     try {
-      await invoke("remove_track", { trackId: track.id }); // removes track from database
+      // removes the track from the database and from the queue; true = it was playing
+      const currentRemoved = await invoke<boolean>("remove_track", { trackId: track.id });
 
       // update ui right away — library removal already succeeded regardless
       // of whether the file delete below succeeds
       setTracks((prev) => prev.filter((t) => t.file_path !== track.file_path));
+      await queueStore.handleTrackDeleted(currentRemoved);
 
       if (deleteFilesOnRemove()) {
         await invoke("delete_track_file", { srcFile: track.file_path }); // deletes track from filesystem
@@ -221,27 +223,30 @@ export function useLibrary() {
     }
   };
 
-  // Extracted to avoid duplicating play/pause logic across both view modes
+  // Extracted to avoid duplicating play/pause logic across both view modes.
+  // Clicking a song plays the list you're looking at (search results included),
+  // starting at that song — like any local music player
   const handleTrackClick = (track: Track) => {
     if (currentPath() === track.file_path) {
       isPlaying() ? pauseAudio() : resumeAudio();
-    } else {
-      queueStore.playNow({
-        track_id: track.id,
-        file_path: track.file_path,
-        title: track.title,
-        artist_name: track.artist_name,
-        thumbnail_base64: track.thumbnail_base64 ?? "",
-        thumbnail_mime: track.thumbnail_mime ?? "",
-      });
-      // loadAndPlay(
-      //   track.file_path,
-      //   track.title,
-      //   track.artist_name,
-      //   track.thumbnail_base64 ?? "",
-      //   track.thumbnail_mime ?? ""
-      // );
+      return;
     }
+    const visible = filteredTracks();
+    const index = visible.findIndex((t) => t.id === track.id);
+    queueStore.playTracks(
+      visible.map((t) => t.id),
+      Math.max(0, index),
+    );
+  };
+
+  const playTrackNext = () => {
+    const track = contextMenu().track;
+    if (track) queueStore.playNext([track.id]);
+  };
+
+  const addTrackToQueue = () => {
+    const track = contextMenu().track;
+    if (track) queueStore.addToQueue([track.id]);
   };
 
   return {
@@ -266,6 +271,8 @@ export function useLibrary() {
     handleDelete,
     handleDeletePlaylist,
     handleTrackClick,
+    playTrackNext,
+    addTrackToQueue,
     selectAudioFiles,
     createPlaylist,
     // Upload modal

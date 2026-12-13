@@ -12,9 +12,8 @@ import { queueStore } from "../store/queueStore";
 export default function Playlist() {
   const params = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { loadAndPlay, currentPath, isPlaying, pauseAudio, resumeAudio } =
+  const { currentPath, isPlaying, pauseAudio, resumeAudio } =
     playerStore;
-  const { playNow } = queueStore;
 
   // ── Loading ──────────────────────────────────────────────────
   const [isLoading, setIsLoading] = createSignal(true);
@@ -290,48 +289,28 @@ export default function Playlist() {
           return;
         }
 
-        const clickedIndex = tracks.indexOf(toPlay);
-        // const startIndex = clickedIndex === -1 ? 0 : clickedIndex;
-
-        // Because we are reversing the array, we must also invert the start index
-        // e.g., in a 5 track list, index 1 becomes index 3
-        const startIndex = clickedIndex === -1 
-            ? 0 
-            : tracks.length - 1 - clickedIndex;
-
-        // Create a copy, reverse it, then map the IDs
-        const reversedIds = [...tracks].reverse().map((t) => t.id);
-
-        await queueStore.replaceQueue(reversedIds, startIndex);
-
-        await playerStore.loadAndPlay(
-          toPlay.file_path,
-          toPlay.title,
-          toPlay.artist_name,
-          toPlay.thumbnail_base64 ?? "",
-          toPlay.thumbnail_mime ?? "",
+        // the whole playlist becomes the queue, starting at the clicked song
+        const clickedIndex = Math.max(0, tracks.indexOf(toPlay));
+        await queueStore.playTracks(
+          tracks.map((t) => t.id),
+          clickedIndex,
         );
       } catch (e) {
         console.error("Failed to play playlist:", e);
       }
   };
 
-  // Does a simple shuffle but we probably have to change it when we implement our queue ****
-  const handleShuffle = () => {
-    const shuffled = [...playlistTracks()];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-    }
-    const first = shuffled[0];
-    if (first)
-      loadAndPlay(
-        first.file_path,
-        first.title,
-        first.artist_name,
-        first.thumbnail_base64,
-        first.thumbnail_mime,
-      );
+  // shuffle play: random first song, the rest of the playlist shuffled after it,
+  // and shuffle stays on (so the queue sidebar and shuffle button agree)
+  const handleShuffle = async () => {
+    const tracks = playlistTracks();
+    if (tracks.length === 0) return;
+    const start = Math.floor(Math.random() * tracks.length);
+    await queueStore.playTracks(
+      tracks.map((t) => t.id),
+      start,
+      true,
+    );
   };
 
   // Remove playlist cover

@@ -267,14 +267,24 @@ impl Database {
         Ok(id)
     }
 
-    pub async fn remove_track(&self, track_id: i64) -> Result<(), String> {
+    // returns true when the deleted track was the queue's current song
+    pub async fn remove_track(&self, track_id: i64) -> Result<bool, String> {
+        // hold the queue lock across the delete: the FK cascade removes the track's
+        // queue_items rows, and the in-memory queue must be updated in the same step
+        let mut queue = self.queue.lock().await;
+
         sqlx::query("DELETE FROM tracks WHERE id = ?")
             .bind(track_id)
             .execute(&self.db)
             .await
             .map_err(|e| format!("Database error: {}", e))?;
 
-        Ok(())
+        let mut next = queue.clone();
+        let current_removed = next.remove_track(track_id);
+        next.save_all(&self.db).await?;
+        *queue = next;
+
+        Ok(current_removed)
     }
 
     pub async fn track_exists(&self, file_path: &str) -> Result<Option<i64>, String> {
@@ -634,6 +644,6 @@ pub async fn delete_playlist(state: tauri::State<'_, Database>, id: i64) -> Resu
 
 #[allow(dead_code)]
 #[tauri::command]
-pub async fn remove_track(state: tauri::State<'_, Database>, track_id: i64) -> Result<(), String> {
+pub async fn remove_track(state: tauri::State<'_, Database>, track_id: i64) -> Result<bool, String> {
     state.remove_track(track_id).await
 }

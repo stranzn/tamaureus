@@ -1,10 +1,16 @@
-import { createSignal, createRoot } from "solid-js";
+import { createMemo, createRoot, createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { playerStore } from "./playerStore";
 
-// ── types ──────────────────────────────────────────────────────────────────
+// The backend owns the queue; this store mirrors what it returns and never computes
+// positions on its own, so the sidebar always shows exactly what will play.
+//
+// Order is play order: items[0] plays first. Songs before the current one are history,
+// songs after it are up next.
 
-interface QueueTrack {
+// ── types (mirror src-tauri/src/models) ─────────────────────────────────────
+
+export interface QueueTrack {
   queue_item_id: number;
   position: number;
   track_id: number;
@@ -14,271 +20,229 @@ interface QueueTrack {
   artist_name: string;
   album_title: string;
   cover_path: string | null;
-  thumbnail_base64: string | null;
-  thumbnail_mime: string | null;
+  thumbnail_base64?: string | null;
+  thumbnail_mime?: string | null;
 }
 
-interface QueueState {
-  items: QueueTrack[];
-  current_position: number;
-  repeat_mode: "none" | "one" | "all";
+export type RepeatMode = "none" | "one" | "all";
+
+interface QueueResponse {
+  // null when only the current song / settings changed
+  items: QueueTrack[] | null;
+  current_item_id: number | null;
+  repeat_mode: RepeatMode;
   shuffle_enabled: boolean;
 }
 
-// ── store ──────────────────────────────────────────────────────────────────
+interface AdvanceResponse {
+  queue: QueueResponse;
+  ended: boolean;
+}
+
+// ── store ───────────────────────────────────────────────────────────────────
 
 function createQueueStore() {
   const [items, setItems] = createSignal<QueueTrack[]>([]);
-  const [currentPosition, setCurrentPosition] = createSignal(0);
-  const [repeatMode, setRepeatMode] = createSignal<"none" | "one" | "all">(
-    "none",
-  );
+  const [currentItemId, setCurrentItemId] = createSignal<number | null>(null);
+  const [repeatMode, setRepeatMode] = createSignal<RepeatMode>("none");
   const [shuffleEnabled, setShuffleEnabled] = createSignal(false);
   const [isOpen, setIsOpen] = createSignal(false);
 
-  // ── sync from backend ────────────────────────────────────────────────────
+  const currentIndex = createMemo(() => {
+    const id = currentItemId();
+    return id === null ? -1 : items().findIndex((t) => t.queue_item_id === id);
+  });
+  const currentTrack = () => items()[currentIndex()] ?? null;
+  // with nothing current, everything is "up next"
+  const upcoming = () => items().slice(currentIndex() + 1);
+  const history = () => (currentIndex() > 0 ? items().slice(0, currentIndex()) : []);
 
-  const syncFromBackend = async () => {
-    try {
-      const state = await invoke<QueueState>("queue_get");
-      setItems(state.items);
-      setCurrentPosition(state.current_position);
-      setRepeatMode(state.repeat_mode);
-      setShuffleEnabled(state.shuffle_enabled);
-    } catch (e) {
-      console.error("Failed to sync queue:", e);
-    }
+  const apply = (response: QueueResponse) => {
+    if (response.items) setItems(response.items);
+    setCurrentItemId(response.current_item_id);
+    setRepeatMode(response.repeat_mode);
+    setShuffleEnabled(response.shuffle_enabled);
   };
 
-  // load queue state on startup
-  syncFromBackend();
+  const call = async (command: string, args?: Record<string, unknown>) => {
+    const response = await invoke<QueueResponse>(command, args);
+    apply(response);
+    return response;
+  };
 
-  // ── internal helpers ─────────────────────────────────────────────────────
+  // Everything that changes the queue and/or what's playing runs one at a time, in order.
+  // Otherwise a double click, or a song ending while the user clicks "next", could
+  // interleave two invoke/load sequences and leave the player and sidebar disagreeing.
+  let chain: Promise<unknown> = Promise.resolve();
+  const serial = <T>(label: string, task: () => Promise<T>): Promise<T | undefined> => {
+    const run = chain.then(task).catch((e) => {
+      console.error(`Queue: ${label} failed:`, e);
+      return undefined;
+    });
+    chain = run;
+    return run;
+  };
 
-  const currentTrack = () => items()[currentPosition()] ?? null;
+  // Loads the current song into the player. A file that can't be opened (moved, deleted,
+  // corrupt) is skipped instead of silently stopping playback.
+  const playCurrent = async (autoplay: boolean) => {
+    const attempts = Math.max(1, items().length);
+    for (let i = 0; i < attempts; i++) {
+      const track = currentTrack();
+      if (!track) break;
 
-  const playTrackAtPosition = async (position: number) => {
-    const track = items()[position];
-    if (!track) return;
-
-    try {
-      await invoke("queue_set_position", { position });
-      setCurrentPosition(position);
-      await playerStore.loadAndPlay(
+      const ok = await playerStore.loadTrack(
         track.file_path,
         track.title,
         track.artist_name,
-        track.thumbnail_base64 ?? "",
-        track.thumbnail_mime ?? "",
+        track.thumbnail_base64 ?? null,
+        track.thumbnail_mime ?? null,
+        autoplay,
       );
-    } catch (e) {
-      console.error("Failed to play track at position:", e);
+      if (ok) return;
+
+      const next = await invoke<AdvanceResponse>("queue_advance", {
+        direction: "next",
+        auto: false,
+      });
+      apply(next.queue);
+      if (next.ended) break;
     }
+    await playerStore.reset();
   };
 
-  // ── actions ──────────────────────────────────────────────────────────────
+  const nothingLoaded = () => !playerStore.currentPath();
 
-  const restoreFromQueue = async () => {
-    await syncFromBackend();
-    const track = queueStore.currentTrack();
-    if (track) {
-      try {
-        const duration = await invoke<number>("load_track", {
-          path: track.file_path,
-        });
-        playerStore.setCurrentPath(track.file_path);
-        playerStore.setSongTitle(track.title);
-        playerStore.setArtistName(track.artist_name);
-        playerStore.setAlbumCover(
-          track.thumbnail_base64
-            ? `data:${track.thumbnail_mime};base64,${track.thumbnail_base64}`
-            : "https://media.tenor.com/ifD1GaekwpoAAAAi/uma-musume-agnes-tachyon.gif",
-        );
-        playerStore.setDuration(duration);
-        playerStore.setIsPlaying(false);
-      } catch (e) {
-        console.error("Failed to restore queue: ", e);
+  // ── actions ───────────────────────────────────────────────────────────────
+
+  const syncFromBackend = () => serial("sync", () => call("queue_get"));
+
+  // on startup: show the saved queue and load (but don't start) the song that was playing
+  const restoreFromQueue = () =>
+    serial("restore", async () => {
+      await call("queue_get");
+      if (currentTrack()) await playCurrent(false);
+    });
+
+  // play a list (what's on screen: library view, playlist...) starting at `startIndex`.
+  // shuffle: true for a "shuffle play" button; omit to keep the user's shuffle setting
+  const playTracks = (trackIds: number[], startIndex = 0, shuffle?: boolean) =>
+    serial("play", async () => {
+      if (trackIds.length === 0) return;
+      await call("queue_play", { trackIds, startIndex, shuffle: shuffle ?? null });
+      await playCurrent(true);
+    });
+
+  const playNext = (trackIds: number[]) =>
+    serial("play next", async () => {
+      const wasEmpty = nothingLoaded();
+      await call("queue_play_next", { trackIds });
+      if (wasEmpty) await playCurrent(true);
+    });
+
+  const addToQueue = (trackIds: number[]) =>
+    serial("add", async () => {
+      const wasEmpty = nothingLoaded();
+      await call("queue_add", { trackIds });
+      if (wasEmpty) await playCurrent(true);
+    });
+
+  const removeFromQueue = (queueItemId: number) =>
+    serial("remove", () => call("queue_remove", { queueItemId }));
+
+  // toIndex: index in items() where the song should end up
+  const moveTrack = (queueItemId: number, toIndex: number) =>
+    serial("move", () => call("queue_move", { queueItemId, toIndex }));
+
+  // drops everything except the song that's playing
+  const clearQueue = () => serial("clear", () => call("queue_clear"));
+
+  const playAtIndex = (index: number) =>
+    serial("jump", async () => {
+      await call("queue_jump", { index });
+      await playCurrent(true);
+    });
+
+  // auto = the song ended by itself (vs. the next button)
+  const skipNext = (auto = false) =>
+    serial("next", async () => {
+      if (items().length === 0) return;
+      const result = await invoke<AdvanceResponse>("queue_advance", {
+        direction: "next",
+        auto,
+      });
+      apply(result.queue);
+
+      if (!result.ended) {
+        await playCurrent(true);
+      } else if (auto) {
+        // finished the last song with repeat off: leave it loaded at the start, paused
+        await playCurrent(false);
       }
-    }
-  };
+      // "next" pressed on the last song with repeat off: keep playing it
+    });
 
-  // play a track immediately — inserts at current position and starts playing
-  const playNow = async (track: {
-    track_id: number;
-    file_path: string;
-    title: string;
-    artist_name: string;
-    thumbnail_base64: string | null;
-    thumbnail_mime: string | null;
-  }) => {
-    try {
-      await invoke("queue_play_now", { trackId: track.track_id });
-      await syncFromBackend();
-      await playerStore.loadAndPlay(
-        track.file_path,
-        track.title,
-        track.artist_name,
-        track.thumbnail_base64 ?? "",
-        track.thumbnail_mime ?? "",
-      );
-
-      // temp for debugging
-      console.log("printing queue....");
-      const queue_list = await invoke("queue_get");
-      console.log(queue_list);
-    } catch (e) {
-      console.error("Failed to play now:", e);
-    }
-  };
-
-  // add track to end of queue without interrupting playback
-  const addToQueue = async (trackId: number) => {
-    try {
-      await invoke("queue_add_track", { trackId });
-      await syncFromBackend();
-    } catch (e) {
-      console.error("Failed to add to queue:", e);
-    }
-  };
-
-  const removeFromQueue = async (queueItemId: number) => {
-    try {
-      await invoke("queue_remove_track", { queueItemId });
-      await syncFromBackend();
-    } catch (e) {
-      console.error("Failed to remove from queue:", e);
-    }
-  };
-
-  const replaceQueue = async (trackIds: number[], startPosition = 0) => {
-    try {
-      await invoke("queue_replace", { trackIds });
-      await syncFromBackend();
-      await invoke("queue_set_position", { position: startPosition });
-      await syncFromBackend();
-    } catch (e) {
-      console.error("Failed to replace queue:", e);
-    }
-  };
-
-  const clearQueue = async () => {
-    try {
-      await invoke("queue_clear");
-      await syncFromBackend();
-    } catch (e) {
-      console.error("Failed to clear queue:", e);
-    }
-  };
-
-  const skipPrev = async () => {
-    const queue = items();
-    if (queue.length === 0) return;
-
-    const current = currentPosition();
-
-    // if more than 3 seconds in, restart current track instead of going back
-    if (playerStore.currentTime() > 3) {
-      await playerStore.seek(0);
-      return;
-    }
-
-    const prevPos = current + 1;
-
-    if (prevPos < 0) {
-      if (repeatMode() === "all") {
-        await playTrackAtPosition(queue.length - 1);
-      } else {
+  const skipPrev = () =>
+    serial("previous", async () => {
+      if (items().length === 0) return;
+      // past the first few seconds, "previous" restarts the current song
+      if (playerStore.currentTime() > 3) {
         await playerStore.seek(0);
+        return;
       }
-      return;
-    }
+      const result = await invoke<AdvanceResponse>("queue_advance", {
+        direction: "previous",
+        auto: false,
+      });
+      apply(result.queue);
+      await playCurrent(true);
+    });
 
-    await playTrackAtPosition(prevPos);
-  };
+  const cycleRepeat = () =>
+    serial("repeat", () => {
+      const next: RepeatMode =
+        repeatMode() === "none" ? "all" : repeatMode() === "all" ? "one" : "none";
+      return call("queue_set_repeat", { mode: next });
+    });
 
-  const skipNext = async () => {
-    const queue = items();
-    if (queue.length === 0) return;
+  const toggleShuffle = () =>
+    serial("shuffle", () => call("queue_set_shuffle", { enabled: !shuffleEnabled() }));
 
-    const current = currentPosition();
-
-    if (repeatMode() === "one") {
-      // replay current track
-      await playTrackAtPosition(current);
-      return;
-    }
-
-    const nextPos = current - 1;
-
-    if (nextPos >= queue.length) {
-      if (repeatMode() === "all") {
-        await playTrackAtPosition(0);
-      }
-      // repeat none — do nothing, end of queue
-      return;
-    }
-
-    await playTrackAtPosition(nextPos);
-  };
-
-  const cycleRepeat = async () => {
-    const next =
-      repeatMode() === "none" ? "all" : repeatMode() === "all" ? "one" : "none";
-    try {
-      await invoke("queue_set_repeat", { mode: next });
-      setRepeatMode(next);
-    } catch (e) {
-      console.error("Failed to set repeat:", e);
-    }
-  };
-
-  const toggleShuffle = async () => {
-    try {
-      const newVal = await invoke<boolean>("queue_toggle_shuffle");
-      setShuffleEnabled(newVal);
-    } catch (e) {
-      console.error("Failed to toggle shuffle:", e);
-    }
-  };
-
-  const moveTrack = async (queueItemId: number, newPosition: number) => {
-    try {
-      await invoke("queue_move_track", { queueItemId, newPosition });
-      await syncFromBackend();
-    } catch (e) {
-      console.error("Failed to move track:", e);
-    }
-  };
-
-  // exposed so UI (queue sidebar) can jump to a specific track
-  const playAtPosition = async (position: number) => {
-    await playTrackAtPosition(position);
-  };
+  // after a track was deleted from the library (the backend already removed it from the
+  // queue). currentRemoved: it was the song playing, so load whatever replaced it
+  const handleTrackDeleted = (currentRemoved: boolean) =>
+    serial("library delete", async () => {
+      await call("queue_get");
+      if (currentRemoved) await playCurrent(playerStore.isPlaying());
+    });
 
   return {
     // state
     items,
-    currentPosition,
+    currentIndex,
+    currentTrack,
+    upcoming,
+    history,
     repeatMode,
     shuffleEnabled,
     isOpen,
-    currentTrack,
 
     // actions
-    restoreFromQueue,
     setIsOpen,
     syncFromBackend,
-    playNow,
+    restoreFromQueue,
+    playTracks,
+    playNext,
     addToQueue,
     removeFromQueue,
+    moveTrack,
     clearQueue,
+    playAtIndex,
     skipNext,
     skipPrev,
     cycleRepeat,
     toggleShuffle,
-    moveTrack,
-    replaceQueue,
-    playAtPosition,
+    handleTrackDeleted,
   };
 }
 
