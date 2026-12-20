@@ -1,12 +1,14 @@
-import { render, Portal } from "solid-js/web";
+import { Portal } from "solid-js/web";
 import {
   Component,
   createSignal,
+  For,
   Show,
   onCleanup,
   createEffect,
 } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
+import type { AlbumMatch } from "../../types/library";
 
 // @ts-expect-error
 import ColorThief from "colorthief";
@@ -16,6 +18,9 @@ interface ModalProps {
   title: string;
   artist: string;
   album: string;
+  albumArtist?: string | null;
+  trackNumber?: number | null;
+  discNumber?: number | null;
   fileFormat: string;
   fileSize: number;
   durationMs: number;
@@ -107,6 +112,10 @@ export function musicUpload() {
     const [title, setTitle] = createSignal<string>("");
     const [artist, setArtist] = createSignal<string>("");
     const [album, setAlbum] = createSignal<string>("");
+    const [albumArtist, setAlbumArtist] = createSignal<string>("");
+    const [albumMatch, setAlbumMatch] = createSignal<AlbumMatch>({ status: "none" });
+    // suggested album to join; null = keep this song in an album of its own
+    const [joinAlbumId, setJoinAlbumId] = createSignal<number | null>(null);
     const [saving, setSaving] = createSignal(false);
     const [saveError, setSaveError] = createSignal<string | null>(null);
     const isDownload = () => props.source === "download";
@@ -117,7 +126,54 @@ export function musicUpload() {
       setTitle(props.title ?? "");
       setArtist(props.artist ?? "");
       setAlbum(props.album ?? "");
+      setAlbumArtist(props.albumArtist ?? "");
       setSaveError(null);
+    });
+
+    // ask the backend which album these fields lead to. Joining is preselected when it
+    // suggests one, and the user's own choice is kept while the suggestions stay the same
+    let lookup = 0;
+    const lookUpAlbum = async () => {
+      const id = ++lookup;
+      const suggestedIds = () => {
+        const match = albumMatch();
+        return match.status === "suggested" ? match.albums.map((a) => a.id).join() : "";
+      };
+      try {
+        const match = await invoke<AlbumMatch>("find_album_match", {
+          title: album(),
+          artist: artist(),
+          albumArtist: albumArtist() || null,
+        });
+        if (id !== lookup) return; // the fields changed in the meantime
+        const before = suggestedIds();
+        setAlbumMatch(match);
+        if (suggestedIds() !== before) {
+          setJoinAlbumId(match.status === "suggested" ? match.albums[0].id : null);
+        }
+      } catch (err) {
+        console.error("Album lookup failed:", err);
+      }
+    };
+
+    createEffect(() => {
+      if (!open()) {
+        lookup++;
+        setAlbumMatch({ status: "none" });
+        setJoinAlbumId(null);
+        return;
+      }
+      album(), artist(), albumArtist(); // look again when one of these changes
+      const timer = setTimeout(lookUpAlbum, 200);
+      onCleanup(() => clearTimeout(timer));
+    });
+
+    const albumFields = () => ({
+      album: album(),
+      album_artist: albumArtist().trim() || null,
+      track_number: props.trackNumber ?? null,
+      disc_number: props.discNumber ?? null,
+      album_id: joinAlbumId(),
     });
 
     const saveTrack = async () => {
@@ -129,12 +185,13 @@ export function musicUpload() {
         }
         setSaving(true);
         setSaveError(null);
+        await lookUpAlbum(); // saved right after typing: don't use an outdated match
         try {
           const payload = {
             file_path: props.filePath,
             title: title(),
             artist: artist(),
-            album: album(),
+            ...albumFields(),
             file_format: props.fileFormat,
             file_size: props.fileSize,
             duration_ms: props.durationMs,
@@ -159,11 +216,14 @@ export function musicUpload() {
         return;
       }
 
-      // existing local-file flow — unchanged
+      // local file
+      setSaving(true);
+      await lookUpAlbum();
       const confirmedPath = await moveFile();
 
       if (!confirmedPath) {
         alert("Failed to move file to library.");
+        setSaving(false);
         return;
       }
 
@@ -172,7 +232,7 @@ export function musicUpload() {
           file_path: confirmedPath,
           title: title(),
           artist: artist(),
-          album: album(),
+          ...albumFields(),
           file_format: props.fileFormat,
           file_size: props.fileSize,
           duration_ms: props.durationMs,
@@ -187,6 +247,8 @@ export function musicUpload() {
       } catch (err) {
         console.error("Save error:", err);
         alert("Failed to save track.");
+      } finally {
+        setSaving(false);
       }
     };
 
@@ -248,6 +310,62 @@ export function musicUpload() {
     document.addEventListener("keydown", onKeyDown);
     onCleanup(() => document.removeEventListener("keydown", onKeyDown));
 
+    const songCount = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
+
+    const AlbumMatchInfo = () => {
+      const existing = () => {
+        const match = albumMatch();
+        return match.status === "existing" ? match.album : null;
+      };
+      const suggested = () => {
+        const match = albumMatch();
+        return match.status === "suggested" ? match.albums : null;
+      };
+      const Choice = (choice: { id: number | null; children: any }) => (
+        <label class="flex items-center gap-2 cursor-pointer text-content">
+          <input
+            type="radio"
+            name="album-choice"
+            checked={joinAlbumId() === choice.id}
+            onChange={() => setJoinAlbumId(choice.id)}
+            class="shrink-0"
+            style={{ "accent-color": "var(--accent-ui)" }}
+          />
+          <span class="min-w-0 break-words">{choice.children}</span>
+        </label>
+      );
+
+      return (
+        <>
+          <Show when={existing()}>
+            {(match) => (
+              <p class="-mt-4 ml-1 text-xs text-secondary break-words">
+                Goes into your album "{match().title}" by {match().artist_name} (
+                {songCount(match().track_count)}).
+              </p>
+            )}
+          </Show>
+          <Show when={suggested()}>
+            {(albums) => (
+              <div class="-mt-3 space-y-2 rounded-lg border border-muted bg-black/20 p-3 text-xs">
+                <p class="text-secondary">
+                  You already have an album with this title. Is this song part of it?
+                </p>
+                <For each={albums()}>
+                  {(a) => (
+                    <Choice id={a.id}>
+                      Yes, add it to "{a.title}" by {a.artist_name} ({songCount(a.track_count)})
+                    </Choice>
+                  )}
+                </For>
+                <Choice id={null}>No, it's a different album</Choice>
+              </div>
+            )}
+          </Show>
+        </>
+      );
+    };
+
     return (
       <Portal>
         <Show when={open()}>
@@ -263,7 +381,7 @@ export function musicUpload() {
                 "--accent-dim": rgbaString(0.2),
               }}
               class={`
-                w-full max-w-3xl overflow-hidden rounded-2xl 
+                w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl 
                 bg-background text-content shadow-2xl 
                 border border-muted
                 md:grid md:grid-cols-[280px_1fr]
@@ -313,7 +431,7 @@ export function musicUpload() {
               </div>
 
               <div class="flex flex-col justify-between p-6 md:p-8 relative">
-                <div class="space-y-6">
+                <div class="space-y-5">
                   <h2 class="text-xl font-bold tracking-tight text-content mb-6">
                     Edit Metadata
                   </h2>
@@ -361,6 +479,25 @@ export function musicUpload() {
                       value={album() ?? ""}
                       onInput={(e) => setAlbum(e.currentTarget.value)}
                       placeholder="Add album..."
+                      class="w-full rounded-lg bg-black/20 border border-muted px-4 py-3 text-sm text-content placeholder-secondary focus:bg-black/40 focus:outline-none transition-all duration-300 focus:ring-1"
+                      style={{
+                        "--tw-ring-color": "var(--accent-ui)",
+                        "border-color": "var(--accent-ui)",
+                      }}
+                    />
+                  </div>
+
+                  <AlbumMatchInfo />
+
+                  <div class="space-y-1">
+                    <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
+                      Album artist
+                    </label>
+                    <input
+                      type="text"
+                      value={albumArtist()}
+                      onInput={(e) => setAlbumArtist(e.currentTarget.value)}
+                      placeholder="Optional, for albums with several artists..."
                       class="w-full rounded-lg bg-black/20 border border-muted px-4 py-3 text-sm text-content placeholder-secondary focus:bg-black/40 focus:outline-none transition-all duration-300 focus:ring-1"
                       style={{
                         "--tw-ring-color": "var(--accent-ui)",

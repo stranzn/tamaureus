@@ -11,7 +11,7 @@ use base64::{engine::general_purpose, Engine as _};
 use lofty::config::WriteOptions;
 use lofty::prelude::{Accessor, AudioFile, TagExt, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::Tag;
+use lofty::tag::{ItemKey, Tag};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -53,6 +53,7 @@ impl Drop for JobGuard<'_> {
 }
 
 #[derive(Debug, Default, Deserialize)]
+#[serde(default)]
 struct YtdlpMetadata {
     title: Option<String>,
     // set for music sources (YouTube Music, Bandcamp, SoundCloud, ...)
@@ -62,6 +63,10 @@ struct YtdlpMetadata {
     uploader: Option<String>,
     channel: Option<String>,
     album: Option<String>,
+    album_artist: Option<String>,
+    // untyped so an odd value can't make the rest of the metadata unreadable
+    track_number: serde_json::Value,
+    disc_number: serde_json::Value,
     duration: Option<f64>, // seconds, may be fractional
     filepath: Option<String>,
 }
@@ -322,7 +327,13 @@ fn read_file_details(path: &Path) -> (Option<(String, String)>, Option<i64>) {
 }
 
 // write the user-confirmed metadata into the file so it survives outside this app
-fn write_tags(path: &Path, title: &str, artist: &str, album: &str) -> Result<(), String> {
+fn write_tags(
+    path: &Path,
+    title: &str,
+    artist: &str,
+    album: &str,
+    album_artist: Option<&str>,
+) -> Result<(), String> {
     let mut tagged = Probe::open(path)
         .and_then(|p| p.read())
         .map_err(|e| e.to_string())?;
@@ -338,6 +349,12 @@ fn write_tags(path: &Path, title: &str, artist: &str, album: &str) -> Result<(),
     tag.set_title(title.to_string());
     tag.set_artist(artist.to_string());
     tag.set_album(album.to_string());
+    match album_artist {
+        Some(name) => {
+            tag.insert_text(ItemKey::AlbumArtist, name.to_string());
+        }
+        None => tag.remove_key(&ItemKey::AlbumArtist),
+    }
     tag.save_to_path(path, WriteOptions::default())
         .map_err(|e| e.to_string())
 }
@@ -485,7 +502,7 @@ pub async fn download_song(
         .args([
             "--print",
             &format!(
-                "after_move:{JSON_MARKER}%(.{{title,track,artist,creator,uploader,channel,album,duration,filepath}})j"
+                "after_move:{JSON_MARKER}%(.{{title,track,artist,creator,uploader,channel,album,album_artist,track_number,disc_number,duration,filepath}})j"
             ),
         ])
         .args(["--output", &job_dir.join("%(id)s.%(ext)s").to_string_lossy()]);
@@ -636,6 +653,9 @@ pub async fn download_song(
     };
 
     let (title, artist, album) = derive_track_info(&metadata);
+    let album_artist = non_empty(&metadata.album_artist);
+    let track_number = metadata.track_number.as_i64().filter(|n| *n > 0);
+    let disc_number = metadata.disc_number.as_i64().filter(|n| *n > 0);
 
     // move into staging (not the real library yet) — final filename/location depends on
     // whatever the user confirms, which may differ from this extracted metadata
@@ -678,6 +698,10 @@ pub async fn download_song(
         title,
         artist,
         album,
+        album_artist,
+        track_number,
+        disc_number,
+        album_id: None,
         duration_ms,
         file_format: AUDIO_FORMAT.to_string(),
         file_size,
@@ -748,10 +772,13 @@ pub async fn confirm_track_import(
     let final_path = unique_path(&music_dir, &stem, &ext);
 
     let tag_path = staged_path.clone();
-    let (t, a, al) = (title.clone(), artist.clone(), album.clone());
-    if let Err(e) = tokio::task::spawn_blocking(move || write_tags(&tag_path, &t, &a, &al))
-        .await
-        .map_err(|e| e.to_string())?
+    let album_artist = non_empty(&extracted.album_artist);
+    let (t, a, al, aa) = (title.clone(), artist.clone(), album.clone(), album_artist.clone());
+    if let Err(e) = tokio::task::spawn_blocking(move || {
+        write_tags(&tag_path, &t, &a, &al, aa.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
     {
         // not fatal: the database has the right metadata either way
         eprintln!("could not write tags to {}: {e}", staged_path.display());
@@ -764,6 +791,7 @@ pub async fn confirm_track_import(
         title,
         artist,
         album,
+        album_artist,
         ..extracted
     };
 
@@ -874,6 +902,19 @@ mod tests {
     }
 
     #[test]
+    fn reads_album_details_from_json() {
+        let m: YtdlpMetadata =
+            serde_json::from_str(r#"{"album":"X","album_artist":"Y","track_number":3}"#).unwrap();
+        assert_eq!(m.album_artist.as_deref(), Some("Y"));
+        assert_eq!(m.track_number.as_i64(), Some(3));
+        assert_eq!(m.disc_number.as_i64(), None);
+        // an odd number must not throw the title away
+        let m: YtdlpMetadata =
+            serde_json::from_str(r#"{"title":"T","track_number":"A1"}"#).unwrap();
+        assert_eq!((m.title.as_deref(), m.track_number.as_i64()), (Some("T"), None));
+    }
+
+    #[test]
     fn handles_missing_metadata() {
         let (title, artist, album) = derive_track_info(&YtdlpMetadata::default());
         assert_eq!(
@@ -914,12 +955,13 @@ mod tests {
         assert_eq!(mime, "image/jpeg");
         assert!(duration.unwrap() > 0);
 
-        write_tags(&copy, "New Title", "New Artist", "New Album").unwrap();
+        write_tags(&copy, "New Title", "New Artist", "New Album", Some("New Album Artist")).unwrap();
         let tagged = Probe::open(&copy).unwrap().read().unwrap();
         let tag = tagged.primary_tag().unwrap();
         assert_eq!(tag.title().as_deref(), Some("New Title"));
         assert_eq!(tag.artist().as_deref(), Some("New Artist"));
         assert_eq!(tag.album().as_deref(), Some("New Album"));
+        assert_eq!(tag.get_string(&ItemKey::AlbumArtist), Some("New Album Artist"));
         // rewriting the text tags must keep the cover art
         assert!(read_file_details(&copy).0.is_some());
 

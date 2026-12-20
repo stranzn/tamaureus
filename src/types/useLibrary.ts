@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, ask } from "@tauri-apps/plugin-dialog";
 import { musicUpload } from "../components/modals/music_upload";
 import { playerStore } from "../store/playerStore";
-import type { Track, Playlist } from "../types/library";
+import type { Track, Playlist, Album } from "../types/library";
 import { queueStore } from "../store/queueStore";
 import { deleteFilesOnRemove } from "../store/settingsStore";
 
@@ -16,6 +16,7 @@ export function useLibrary() {
 
   const [tracks, setTracks] = createSignal<Track[]>([]);
   const [playlists, setPlaylists] = createSignal<Playlist[]>([]);
+  const [albums, setAlbums] = createSignal<Album[]>([]);
   const [searchQuery, setSearchQuery] = createSignal("");
   const [viewMode, setViewMode] = createSignal<"grid" | "list">("grid");
   const [currentUploadPath, setCurrentUploadPath] = createSignal("");
@@ -23,6 +24,9 @@ export function useLibrary() {
     title: "",
     artist: "",
     album: "",
+    albumArtist: null as string | null,
+    trackNumber: null as number | null,
+    discNumber: null as number | null,
     fileFormat: "",
     fileSize: 0,
     duration: 0,
@@ -60,13 +64,24 @@ export function useLibrary() {
   onMount(() => document.addEventListener("click", handleGlobalClick));
   onCleanup(() => document.removeEventListener("click", handleGlobalClick));
 
-  onMount(async () => {
+  // songs and albums change together: an album exists as long as it has songs
+  const refreshSongs = async () => {
     try {
-      const [trackData, playlistData] = await Promise.all([
+      const [trackData, albumData] = await Promise.all([
         invoke<Track[]>("get_tracks_with_names"),
-        invoke<any[]>("get_playlists_with_previews"),
+        invoke<Album[]>("get_albums"),
       ]);
       setTracks(trackData);
+      setAlbums(albumData);
+    } catch (err) {
+      console.error("Failed to load songs:", err);
+    }
+  };
+
+  onMount(async () => {
+    refreshSongs();
+    try {
+      const playlistData = await invoke<any[]>("get_playlists_with_previews");
 
       const playlistsWithCovers = await Promise.all(
         playlistData.map(async (p) => {
@@ -109,7 +124,7 @@ export function useLibrary() {
       );
       setPlaylists(playlistsWithCovers);
     } catch (err) {
-      console.error("Failed to load library:", err);
+      console.error("Failed to load playlists:", err);
     }
   });
 
@@ -144,6 +159,7 @@ export function useLibrary() {
       // update ui right away — library removal already succeeded regardless
       // of whether the file delete below succeeds
       setTracks((prev) => prev.filter((t) => t.file_path !== track.file_path));
+      setAlbums(await invoke<Album[]>("get_albums"));
       await queueStore.handleTrackDeleted(currentRemoved);
 
       if (deleteFilesOnRemove()) {
@@ -195,6 +211,9 @@ export function useLibrary() {
           title: metadata.title,
           artist: metadata.artist,
           album: metadata.album,
+          albumArtist: metadata.album_artist,
+          trackNumber: metadata.track_number,
+          discNumber: metadata.disc_number,
           fileFormat: metadata.file_format,
           fileSize: metadata.file_size,
           duration: metadata.duration_ms,
@@ -253,6 +272,8 @@ export function useLibrary() {
     // State
     tracks,
     playlists,
+    albums,
+    refreshSongs,
     searchQuery,
     setSearchQuery,
     viewMode,

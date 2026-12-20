@@ -2,13 +2,14 @@ import { Show } from "solid-js";
 import { Search, Plus, LayoutGrid, List, ListStart, ListPlus } from "lucide-solid";
 import ContextMenu from "../components/context-menu";
 import PlaylistGrid from "../components/library/PlaylistGrid";
+import AlbumGrid from "../components/library/AlbumGrid";
 import TrackGrid from "../components/library/TrackGrid";
 import TrackList from "../components/library/TrackList";
 import { useLibrary } from "../types/useLibrary";
 
 export default function Library() {
   const {
-    playlists, filteredTracks,
+    playlists, albums, refreshSongs, filteredTracks,
     searchQuery, setSearchQuery,
     viewMode, setViewMode,
     currentPath, isPlaying,
@@ -76,6 +77,17 @@ export default function Library() {
           onNavigate={(id) => navigate(`/playlist/${id}`)}
           onContextMenu={handlePlaylistContextMenu}
         />
+      </Show>
+
+      {/* ── Albums ────────────────────────────────────────────── */}
+      {/* no "New" button: albums come from the songs themselves */}
+      <p class="mt-12 mb-3 text-xs font-semibold uppercase tracking-widest text-gray-400">Albums</p>
+
+      <Show
+        when={albums().length > 0}
+        fallback={<p class="text-sm text-gray-400">No albums yet.</p>}
+      >
+        <AlbumGrid albums={albums()} onNavigate={(id) => navigate(`/album/${id}`)} />
       </Show>
 
       {/* ── Songs ─────────────────────────────────────────────── */}
@@ -164,6 +176,10 @@ export default function Library() {
         title={meta().title}
         artist={meta().artist}
         album={meta().album}
+        albumArtist={meta().albumArtist}
+        trackNumber={meta().trackNumber}
+        discNumber={meta().discNumber}
+        onConfirmed={refreshSongs}
         fileFormat={meta().fileFormat}
         fileSize={meta().fileSize}
         durationMs={meta().duration}

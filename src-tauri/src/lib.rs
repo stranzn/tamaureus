@@ -87,12 +87,10 @@ pub fn run() {
             db::artist_exists,
             db::find_or_create_artist,
             // album functions
-            db::get_albums,
-            db::get_album,
-            db::add_album,
-            db::remove_album,
-            db::album_exists,
-            db::find_or_create_album,
+            db::albums::get_albums,
+            db::albums::get_album,
+            db::albums::get_album_tracks,
+            db::albums::find_album_match,
             // track functions
             db::get_tracks,
             db::get_tracks_with_names,

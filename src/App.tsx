@@ -38,6 +38,7 @@ const Listen = lazy(() => import("./pages/Listen"));
 const Download = lazy(() => import("./pages/Download"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Playlist = lazy(() => import("./pages/Playlist"));
+const Album = lazy(() => import("./pages/Album"));
 const Setup = lazy(() => import("./pages/Setup"));
 
 const AppContent: Component = () => {
@@ -98,6 +99,12 @@ const AppContent: Component = () => {
             path="/playlist/:id"
             component={() =>
               hasMusicDir() ? <Playlist /> : <Navigate href="/setup" />
+            }
+          />
+          <Route
+            path="/album/:id"
+            component={() =>
+              hasMusicDir() ? <Album /> : <Navigate href="/setup" />
             }
           />
         </Router>

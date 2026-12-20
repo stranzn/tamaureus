@@ -8,11 +8,25 @@ pub struct Artist {
 }
 
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
-pub struct Album {
+pub struct AlbumPreview {
     pub id: i64,
     pub title: String,
-    pub artist_id: i64,
-    pub cover_path: Option<String>
+    pub artist_name: String, // the album artist, not necessarily the artist of every song
+    pub artist_tagged: bool, // false = guessed from the first song
+    pub track_count: i64,
+    pub thumbnail_base64: Option<String>,
+    pub thumbnail_mime: Option<String>,
+}
+
+// which album a song that's about to be added belongs to
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum AlbumMatch {
+    None, // the song has no album
+    New,
+    Existing { album: AlbumPreview },
+    // same title but an unrelated artist: the user has to decide
+    Suggested { albums: Vec<AlbumPreview> },
 }
 
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
@@ -41,6 +55,11 @@ pub struct ExtractedTrack {
     pub title: String,
     pub artist: String,
     pub album: String,
+    pub album_artist: Option<String>,
+    pub track_number: Option<i64>,
+    pub disc_number: Option<i64>,
+    // the suggested album (AlbumMatch::Suggested) the user chose to join
+    pub album_id: Option<i64>,
     pub duration_ms: i64,
     pub file_format: String, // ex. "mp3"
     pub file_size: i64,
