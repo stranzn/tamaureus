@@ -88,7 +88,7 @@ export default function Album() {
                 <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-secondary)] mb-3">
                   Album
                 </p>
-                <h1 class="text-[2rem] font-bold leading-tight text-[var(--color-content)] mb-2 line-clamp-2">
+                <h1 class="text-[2rem] font-bold leading-tight text-[var(--color-content)] mb-2 line-clamp-2 wrap-anywhere">
                   {loaded().album.title}
                 </h1>
                 <p class="text-sm text-[var(--color-secondary)] mb-4 truncate">

@@ -10,6 +10,7 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import type { AlbumMatch, ArtistCredit } from "../../types/library";
 import ArtistInput from "./ArtistInput";
+import WrappingInput from "./WrappingInput";
 
 // @ts-expect-error
 import ColorThief from "colorthief";
@@ -404,14 +405,14 @@ export function musicUpload() {
             class="shrink-0"
             style={{ "accent-color": "var(--accent-ui)" }}
           />
-          <span class="min-w-0 break-words">{choice.children}</span>
+          <span class="min-w-0 wrap-anywhere">{choice.children}</span>
         </label>
       );
 
       return (
         <>
           <Show when={existing() || albumMatch().status === "new"}>
-            <p class="-mt-3 ml-1 text-xs text-secondary break-words">
+            <p class="-mt-3 ml-1 text-xs text-secondary wrap-anywhere">
               <Show
                 when={existing()}
                 fallback={
@@ -492,7 +493,7 @@ export function musicUpload() {
                 w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl 
                 bg-background text-content shadow-2xl 
                 border border-muted
-                md:grid md:grid-cols-[280px_1fr]
+                md:grid md:grid-cols-[280px_minmax(0,1fr)]
                 transition-all duration-500 ease-out
                 ${isReady() ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-4 scale-95"}
               `}
@@ -548,16 +549,11 @@ export function musicUpload() {
                     <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
                       Title
                     </label>
-                    <input
-                      type="text"
-                      value={title() ?? ""}
-                      onInput={(e) => setTitle(e.currentTarget.value)}
+                    <WrappingInput
+                      label="Title"
+                      value={title()}
+                      onInput={setTitle}
                       placeholder="Add title..."
-                      class="w-full rounded-lg bg-black/20 border border-muted px-4 py-3 text-sm text-content placeholder-secondary focus:bg-black/40 focus:outline-none transition-all duration-300 focus:ring-1"
-                      style={{
-                        "--tw-ring-color": "var(--accent-ui)",
-                        "border-color": "var(--accent-ui)",
-                      }}
                     />
                   </div>
 
@@ -579,16 +575,11 @@ export function musicUpload() {
                     <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
                       Album
                     </label>
-                    <input
-                      type="text"
-                      value={album() ?? ""}
-                      onInput={(e) => setAlbum(e.currentTarget.value)}
+                    <WrappingInput
+                      label="Album"
+                      value={album()}
+                      onInput={setAlbum}
                       placeholder="Add album..."
-                      class="w-full rounded-lg bg-black/20 border border-muted px-4 py-3 text-sm text-content placeholder-secondary focus:bg-black/40 focus:outline-none transition-all duration-300 focus:ring-1"
-                      style={{
-                        "--tw-ring-color": "var(--accent-ui)",
-                        "border-color": "var(--accent-ui)",
-                      }}
                     />
                   </div>
 
