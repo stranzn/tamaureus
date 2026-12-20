@@ -27,7 +27,7 @@ export default function AlbumGrid(props: Props) {
               <h3 class="font-medium truncate text-sm text-[var(--color-content)]" title={album.title}>
                 {album.title}
               </h3>
-              <p class="text-xs text-gray-400 truncate mt-0.5">{album.artist_name}</p>
+              <p class="text-xs text-gray-400 truncate mt-0.5">{album.artist_name || "Unknown Artist"}</p>
               <p class="text-xs text-gray-400 truncate mt-0.5">
                 {album.track_count} {album.track_count === 1 ? "song" : "songs"}
               </p>

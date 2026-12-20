@@ -11,10 +11,17 @@ export interface Album {
   id: number;
   title: string;
   artist_name: string;
-  artist_tagged: boolean;
+  artists_tagged: boolean;
   track_count: number;
   thumbnail_base64: string | null;
   thumbnail_mime: string | null;
+}
+
+// one artist found in a credit like "A feat. B". parts: the names it could be split into
+// when it's unclear whether it's one artist ("Simon & Garfunkel") or several
+export interface ArtistCredit {
+  name: string;
+  parts: string[];
 }
 
 // mirrors the Rust AlbumMatch enum: which album a song that's being added belongs to

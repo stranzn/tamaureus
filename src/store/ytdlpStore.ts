@@ -46,14 +46,15 @@ export interface ExtractedTrack {
   file_path: string;
   title: string;
   artist: string;
+  artists: string[];
   album: string;
   album_artist: string | null;
+  album_artists: string[];
   track_number: number | null;
   disc_number: number | null;
   duration_ms: number;
   file_format: string;
   file_size: number;
-  date_added: number | null;
   thumbnail_base64: string | null;
   thumbnail_mime: string | null;
 }

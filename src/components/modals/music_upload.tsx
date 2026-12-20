@@ -8,7 +8,8 @@ import {
   createEffect,
 } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import type { AlbumMatch } from "../../types/library";
+import type { AlbumMatch, ArtistCredit } from "../../types/library";
+import ArtistInput from "./ArtistInput";
 
 // @ts-expect-error
 import ColorThief from "colorthief";
@@ -16,15 +17,16 @@ import ColorThief from "colorthief";
 interface ModalProps {
   filePath: string;
   title: string;
-  artist: string;
+  artist: string; // as written, ex. "A feat. B"
+  artists?: string[]; // the names, if the source lists them separately
   album: string;
   albumArtist?: string | null;
+  albumArtists?: string[];
   trackNumber?: number | null;
   discNumber?: number | null;
   fileFormat: string;
   fileSize: number;
   durationMs: number;
-  dateAdded: number;
   thumbnailBase64: string;
   thumbnailMime: string;
   source?: "local" | "download"; // defaults to "local"
@@ -110,9 +112,15 @@ export function musicUpload() {
 
   const Modal: Component<ModalProps> = (props) => {
     const [title, setTitle] = createSignal<string>("");
-    const [artist, setArtist] = createSignal<string>("");
+    const [artists, setArtists] = createSignal<ArtistCredit[]>([]);
+    const [artistDraft, setArtistDraft] = createSignal("");
+    // how the artists are written on the song; follows the tags once they're edited
+    const [credit, setCredit] = createSignal("");
     const [album, setAlbum] = createSignal<string>("");
+    // from the file or download. Not a field: only shown, and changed, with the album match
     const [albumArtist, setAlbumArtist] = createSignal<string>("");
+    const [albumArtists, setAlbumArtists] = createSignal<string[]>([]);
+    const [editingAlbumArtist, setEditingAlbumArtist] = createSignal(false);
     const [albumMatch, setAlbumMatch] = createSignal<AlbumMatch>({ status: "none" });
     // suggested album to join; null = keep this song in an album of its own
     const [joinAlbumId, setJoinAlbumId] = createSignal<number | null>(null);
@@ -120,13 +128,75 @@ export function musicUpload() {
     const [saveError, setSaveError] = createSignal<string | null>(null);
     const isDownload = () => props.source === "download";
 
+    const splitCredit = async (text: string, listed: string[] = []) => {
+      try {
+        return await invoke<ArtistCredit[]>("split_artist_credit", { credit: text, listed });
+      } catch (err) {
+        console.error("Failed to split artists:", err);
+        return text.trim() ? [{ name: text.trim(), parts: [] }] : [];
+      }
+    };
+
+    // saving waits for this, so it never sees half-loaded artists
+    let artistsPending: Promise<void> = Promise.resolve();
+    let opened = 0;
+    const loadArtists = (text: string, listed: string[]) => {
+      const id = ++opened;
+      setArtists([]);
+      artistsPending = splitCredit(text, listed).then((found) => {
+        if (id !== opened) return;
+        setArtists(found);
+        // a plain list may repeat names ("A, B, B"): show each once
+        if (listed.length > 1 && text === listed.join(", ")) {
+          setCredit(found.map((a) => a.name).join(", "));
+        }
+      });
+    };
+
+    const changeArtists = (next: ArtistCredit[]) => {
+      const seen = new Set<string>();
+      const unique = next.filter((a) => {
+        const key = a.name.toLowerCase();
+        return !seen.has(key) && seen.add(key);
+      });
+      setArtists(unique);
+      setCredit(unique.map((a) => a.name).join(", "));
+    };
+
+    const commitArtistDraft = () => {
+      const text = artistDraft().trim();
+      setArtistDraft("");
+      if (text) {
+        artistsPending = artistsPending.then(async () => {
+          const found = await splitCredit(text);
+          changeArtists([...artists(), ...found]);
+        });
+      }
+      return artistsPending;
+    };
+
+    // same artists as written, only linked separately: the credit stays
+    const splitArtist = (index: number) => {
+      const written = credit();
+      changeArtists(
+        artists().flatMap((a, i) =>
+          i === index ? a.parts.map((name) => ({ name, parts: [] })) : [a],
+        ),
+      );
+      setCredit(written);
+    };
+
     createEffect(() => {
       if (!open()) return;
 
       setTitle(props.title ?? "");
-      setArtist(props.artist ?? "");
+      setArtistDraft("");
+      setCredit(props.artist ?? "");
+      loadArtists(props.artist ?? "", props.artists ?? []);
       setAlbum(props.album ?? "");
       setAlbumArtist(props.albumArtist ?? "");
+      setAlbumArtists(props.albumArtists ?? []);
+      setEditingAlbumArtist(false);
       setSaveError(null);
     });
 
@@ -142,8 +212,9 @@ export function musicUpload() {
       try {
         const match = await invoke<AlbumMatch>("find_album_match", {
           title: album(),
-          artist: artist(),
+          artists: artists().map((a) => a.name),
           albumArtist: albumArtist() || null,
+          albumArtists: albumArtists(),
         });
         if (id !== lookup) return; // the fields changed in the meantime
         const before = suggestedIds();
@@ -163,14 +234,17 @@ export function musicUpload() {
         setJoinAlbumId(null);
         return;
       }
-      album(), artist(), albumArtist(); // look again when one of these changes
+      album(), artists(), albumArtist(); // look again when one of these changes
       const timer = setTimeout(lookUpAlbum, 200);
       onCleanup(() => clearTimeout(timer));
     });
 
-    const albumFields = () => ({
+    const artistAndAlbumFields = () => ({
+      artist: credit(),
+      artists: artists().map((a) => a.name),
       album: album(),
       album_artist: albumArtist().trim() || null,
+      album_artists: albumArtists(),
       track_number: props.trackNumber ?? null,
       disc_number: props.discNumber ?? null,
       album_id: joinAlbumId(),
@@ -185,17 +259,17 @@ export function musicUpload() {
         }
         setSaving(true);
         setSaveError(null);
-        await lookUpAlbum(); // saved right after typing: don't use an outdated match
+        // saved right after typing: don't use outdated artists or an outdated match
+        await commitArtistDraft();
+        await lookUpAlbum();
         try {
           const payload = {
             file_path: props.filePath,
             title: title(),
-            artist: artist(),
-            ...albumFields(),
+            ...artistAndAlbumFields(),
             file_format: props.fileFormat,
             file_size: props.fileSize,
             duration_ms: props.durationMs,
-            date_added: null, // let the backend default it via current_date_as_int()
             thumbnail_base64: props.thumbnailBase64 || null,
             thumbnail_mime: props.thumbnailMime || null,
           };
@@ -218,6 +292,7 @@ export function musicUpload() {
 
       // local file
       setSaving(true);
+      await commitArtistDraft();
       await lookUpAlbum();
       const confirmedPath = await moveFile();
 
@@ -231,12 +306,10 @@ export function musicUpload() {
         const payload = {
           file_path: confirmedPath,
           title: title(),
-          artist: artist(),
-          ...albumFields(),
+          ...artistAndAlbumFields(),
           file_format: props.fileFormat,
           file_size: props.fileSize,
           duration_ms: props.durationMs,
-          date_added: props.dateAdded,
           thumbnail_base64: props.thumbnailBase64,
           thumbnail_mime: props.thumbnailMime,
         };
@@ -337,13 +410,31 @@ export function musicUpload() {
 
       return (
         <>
-          <Show when={existing()}>
-            {(match) => (
-              <p class="-mt-4 ml-1 text-xs text-secondary break-words">
-                Goes into your album "{match().title}" by {match().artist_name} (
-                {songCount(match().track_count)}).
-              </p>
-            )}
+          <Show when={existing() || albumMatch().status === "new"}>
+            <p class="-mt-3 ml-1 text-xs text-secondary break-words">
+              <Show
+                when={existing()}
+                fallback={
+                  <>New album by {albumArtist().trim() || credit() || "an unknown artist"}. </>
+                }
+              >
+                {(match) => (
+                  <>
+                    Goes into "{match().title}" by {match().artist_name || "an unknown artist"} (
+                    {songCount(match().track_count)}).{" "}
+                  </>
+                )}
+              </Show>
+              <Show when={!editingAlbumArtist()}>
+                <button
+                  type="button"
+                  onClick={() => setEditingAlbumArtist(true)}
+                  class="text-content underline underline-offset-2 hover:opacity-70"
+                >
+                  Change
+                </button>
+              </Show>
+            </p>
           </Show>
           <Show when={suggested()}>
             {(albums) => (
@@ -361,6 +452,23 @@ export function musicUpload() {
                 <Choice id={null}>No, it's a different album</Choice>
               </div>
             )}
+          </Show>
+          <Show when={editingAlbumArtist() && albumMatch().status !== "none"}>
+            <label class="-mt-2 ml-1 flex items-center gap-2 text-xs text-secondary">
+              <span class="shrink-0">The album is by</span>
+              <input
+                type="text"
+                list="library-artists"
+                value={albumArtist()}
+                ref={(el) => queueMicrotask(() => el.focus())}
+                onInput={(e) => {
+                  setAlbumArtist(e.currentTarget.value);
+                  setAlbumArtists([]);
+                }}
+                placeholder={credit() || "Album artist..."}
+                class="flex-1 min-w-0 rounded-md bg-black/20 border border-muted px-2 py-1.5 text-content placeholder-secondary focus:outline-none"
+              />
+            </label>
           </Show>
         </>
       );
@@ -457,16 +565,13 @@ export function musicUpload() {
                     <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
                       Artist
                     </label>
-                    <input
-                      type="text"
-                      value={artist() ?? ""}
-                      onInput={(e) => setArtist(e.currentTarget.value)}
-                      placeholder="Add artist..."
-                      class="w-full rounded-lg bg-black/20 border border-muted px-4 py-3 text-sm text-content placeholder-secondary focus:bg-black/40 focus:outline-none transition-all duration-300 focus:ring-1"
-                      style={{
-                        "--tw-ring-color": "var(--accent-ui)",
-                        "border-color": "var(--accent-ui)",
-                      }}
+                    <ArtistInput
+                      artists={artists()}
+                      draft={artistDraft()}
+                      onDraftChange={setArtistDraft}
+                      onCommit={commitArtistDraft}
+                      onRemove={(index) => changeArtists(artists().filter((_, i) => i !== index))}
+                      onSplit={splitArtist}
                     />
                   </div>
 
@@ -488,23 +593,6 @@ export function musicUpload() {
                   </div>
 
                   <AlbumMatchInfo />
-
-                  <div class="space-y-1">
-                    <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
-                      Album artist
-                    </label>
-                    <input
-                      type="text"
-                      value={albumArtist()}
-                      onInput={(e) => setAlbumArtist(e.currentTarget.value)}
-                      placeholder="Optional, for albums with several artists..."
-                      class="w-full rounded-lg bg-black/20 border border-muted px-4 py-3 text-sm text-content placeholder-secondary focus:bg-black/40 focus:outline-none transition-all duration-300 focus:ring-1"
-                      style={{
-                        "--tw-ring-color": "var(--accent-ui)",
-                        "border-color": "var(--accent-ui)",
-                      }}
-                    />
-                  </div>
                 </div>
 
                 <Show when={saveError()}>

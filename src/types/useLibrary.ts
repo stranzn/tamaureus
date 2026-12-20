@@ -23,14 +23,15 @@ export function useLibrary() {
   const [meta, setMeta] = createSignal({
     title: "",
     artist: "",
+    artists: [] as string[],
     album: "",
     albumArtist: null as string | null,
+    albumArtists: [] as string[],
     trackNumber: null as number | null,
     discNumber: null as number | null,
     fileFormat: "",
     fileSize: 0,
     duration: 0,
-    dateAdded: 0,
     thumbBase64: "",
     thumbMime: "",
   });
@@ -210,14 +211,15 @@ export function useLibrary() {
         setMeta({
           title: metadata.title,
           artist: metadata.artist,
+          artists: metadata.artists,
           album: metadata.album,
           albumArtist: metadata.album_artist,
+          albumArtists: metadata.album_artists,
           trackNumber: metadata.track_number,
           discNumber: metadata.disc_number,
           fileFormat: metadata.file_format,
           fileSize: metadata.file_size,
           duration: metadata.duration_ms,
-          dateAdded: metadata.date_added,
           thumbBase64: metadata.thumbnail_base64,
           thumbMime: metadata.thumbnail_mime,
         });

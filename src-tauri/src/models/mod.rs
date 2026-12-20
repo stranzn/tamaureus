@@ -1,20 +1,47 @@
 use sqlx::FromRow;
 use serde::{Serialize, Deserialize};
 
+// a picture: bytes in the database, base64 for the UI
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Image(pub String);
+
+impl sqlx::Type<sqlx::Sqlite> for Image {
+    fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
+        <Vec<u8> as sqlx::Type<sqlx::Sqlite>>::type_info()
+    }
+}
+
+impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for Image {
+    fn decode(value: sqlx::sqlite::SqliteValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
+        use base64::{engine::general_purpose::STANDARD, Engine as _};
+        let bytes = <&[u8] as sqlx::Decode<sqlx::Sqlite>>::decode(value)?;
+        Ok(Image(STANDARD.encode(bytes)))
+    }
+}
+
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Artist {
     pub id: i64,
     pub name: String,
 }
 
+// one artist found in a credit
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ArtistCredit {
+    pub name: String,
+    // the name may also be several artists ("X & Y"): the names it could be split into
+    pub parts: Vec<String>,
+}
+
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct AlbumPreview {
     pub id: i64,
     pub title: String,
-    pub artist_name: String, // the album artist, not necessarily the artist of every song
-    pub artist_tagged: bool, // false = guessed from the first song
+    pub artist_name: String, // the album artists, not necessarily those of every song
+    pub artists_tagged: bool, // false = guessed from the songs
     pub track_count: i64,
-    pub thumbnail_base64: Option<String>,
+    pub thumbnail_base64: Option<Image>,
     pub thumbnail_mime: Option<String>,
 }
 
@@ -34,36 +61,40 @@ pub struct Track {
     pub id: i64,
     pub file_path: String,
     pub title: String,
-    pub artist_id: i64,
-    pub album_id: i64,
+    pub artist_name: String, // as credited, "" = unknown
+    pub album_id: Option<i64>,
+    pub album_name: Option<String>,
+    pub disc_number: Option<i64>,
+    pub track_number: Option<i64>,
     pub duration_ms: i64,
     pub file_format: String, // ex. "mp3"
-    pub file_size: i64,
-    pub date_added: Option<i64>, // ex. 20260112
+    pub file_size: i64, // bytes
+    pub added_at: i64, // unix time
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub thumbnail_base64: Option<String>,
+    pub thumbnail_base64: Option<Image>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail_mime: Option<String>,
-
-    pub artist_name: Option<String>,
-    pub album_name:  Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+// a song that isn't in the library yet
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ExtractedTrack {
     pub file_path: String,
     pub title: String,
-    pub artist: String,
+    pub artist: String, // the credit as written, ex. "A feat. B"
+    // extracted: the artists if the source lists them separately. added: who the song is by
+    pub artists: Vec<String>,
     pub album: String,
     pub album_artist: Option<String>,
+    pub album_artists: Vec<String>, // if the source lists them separately
     pub track_number: Option<i64>,
     pub disc_number: Option<i64>,
     // the suggested album (AlbumMatch::Suggested) the user chose to join
     pub album_id: Option<i64>,
     pub duration_ms: i64,
     pub file_format: String, // ex. "mp3"
-    pub file_size: i64,
-    pub date_added: Option<i64>, // ex. 20260112
+    pub file_size: i64, // bytes
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail_base64: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -89,13 +120,13 @@ pub struct PlaylistPreview {
     pub description: Option<String>,
     pub cover_path: Option<String>,
     pub track_count: i64,
-    pub thumb1_base64: Option<String>,
+    pub thumb1_base64: Option<Image>,
     pub thumb1_mime: Option<String>,
-    pub thumb2_base64: Option<String>,
+    pub thumb2_base64: Option<Image>,
     pub thumb2_mime: Option<String>,
-    pub thumb3_base64: Option<String>,
+    pub thumb3_base64: Option<Image>,
     pub thumb3_mime: Option<String>,
-    pub thumb4_base64: Option<String>,
+    pub thumb4_base64: Option<Image>,
     pub thumb4_mime: Option<String>,
 }
 
@@ -127,10 +158,9 @@ pub struct QueueItemWithTrack {
     pub file_path: String,
     pub duration_ms: i64,
     pub artist_name: String,
-    pub album_title: String,
-    pub cover_path: Option<String>,
+    pub album_title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub thumbnail_base64: Option<String>,
+    pub thumbnail_base64: Option<Image>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thumbnail_mime: Option<String>,
 }
