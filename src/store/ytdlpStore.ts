@@ -47,6 +47,9 @@ export interface ExtractedTrack {
   title: string;
   artist: string;
   album: string;
+  album_artist: string | null;
+  track_number: number | null;
+  disc_number: number | null;
   duration_ms: number;
   file_format: string;
   file_size: number;

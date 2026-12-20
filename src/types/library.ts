@@ -7,6 +7,23 @@ export interface Track {
   thumbnail_mime: string | null;
 }
 
+export interface Album {
+  id: number;
+  title: string;
+  artist_name: string;
+  artist_tagged: boolean;
+  track_count: number;
+  thumbnail_base64: string | null;
+  thumbnail_mime: string | null;
+}
+
+// mirrors the Rust AlbumMatch enum: which album a song that's being added belongs to
+export type AlbumMatch =
+  | { status: "none" }
+  | { status: "new" }
+  | { status: "existing"; album: Album }
+  | { status: "suggested"; albums: Album[] };
+
 export interface Playlist {
   id: number;
   name: string;

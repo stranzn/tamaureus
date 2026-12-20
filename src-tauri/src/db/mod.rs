@@ -1,14 +1,20 @@
 use sqlx::Row;
 
+pub mod albums;
+
 use crate::{
     models::{
-        Album, AppState as Database, Artist, ExtractedTrack, Playlist, PlaylistPreview, Track,
+        AppState as Database, Artist, ExtractedTrack, Playlist, PlaylistPreview, Track,
     },
     utils::current_date_as_int,
 };
 
 const UNKNOWN_ARTIST_ID: i64 = 1;
 const UNKNOWN_ALBUM_ID: i64 = 1;
+
+fn db_err(e: sqlx::Error) -> String {
+    format!("Database error: {}", e)
+}
 
 #[allow(dead_code)]
 impl Database {
@@ -69,138 +75,8 @@ impl Database {
     }
 
     pub async fn find_or_create_artist(&self, name: &str) -> Result<i64, String> {
-        let trimmed = name.trim();
-        if trimmed.is_empty() {
-            return Ok(UNKNOWN_ARTIST_ID);
-        }
-
-        // Try to find existing artist
-        let maybe_id = sqlx::query_scalar!(
-            // Add 'as "id!"' to force non-nullable i64
-            "SELECT id as \"id!\" FROM artists WHERE name = ? COLLATE NOCASE",
-            trimmed
-        )
-        .fetch_optional(&self.db)
-        .await
-        .map_err(|e| format!("Artist lookup failed: {}", e))?;
-
-        if let Some(id) = maybe_id {
-            return Ok(id);
-        }
-
-        // Create new
-        let id = sqlx::query_scalar!(
-            "INSERT INTO artists (name) VALUES (?) RETURNING id",
-            trimmed
-        )
-        .fetch_one(&self.db)
-        .await
-        .map_err(|e| format!("Artist creation failed: {}", e))?;
-
-        Ok(id)
-    }
-
-    // album queries
-    pub async fn get_albums(&self) -> Result<Vec<Album>, String> {
-        sqlx::query_as::<_, Album>(
-            "SELECT id, title, artist_id, cover_path FROM albums ORDER BY title",
-        )
-        .fetch_all(&self.db)
-        .await
-        .map_err(|e| format!("Database error: {}", e))
-    }
-
-    pub async fn get_album(&self, title: String) -> Result<Album, String> {
-        sqlx::query_as::<_, Album>(
-            "SELECT id, title, artist_id, cover_path FROM albums WHERE title = ?",
-        )
-        .bind(title)
-        .fetch_one(&self.db)
-        .await
-        .map_err(|e| format!("Database error: {}", e))
-    }
-
-    pub async fn add_album(
-        &self,
-        title: String,
-        artist_id: i64,
-        cover_path: String,
-    ) -> Result<i64, String> {
-        let title = title.trim().to_string();
-        let cover_path = cover_path.trim().to_string();
-
-        sqlx::query("INSERT OR IGNORE INTO albums (title, artist_id, cover_path) VALUES (?, ?, ?)")
-            .bind(&title)
-            .bind(artist_id)
-            .bind(&cover_path)
-            .execute(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))?;
-
-        let (id,): (i64,) =
-            sqlx::query_as("SELECT id FROM albums WHERE title = ? AND artist_id = ?")
-                .bind(&title)
-                .bind(&artist_id)
-                .fetch_one(&self.db)
-                .await
-                .map_err(|e| format!("Database error: {}", e))?;
-
-        Ok(id)
-    }
-
-    pub async fn remove_album(&self, id: i64) -> Result<(), String> {
-        sqlx::query("DELETE FROM albums WHERE id = ?")
-            .bind(&id)
-            .execute(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))?;
-
-        Ok(())
-    }
-
-    // checks for artist_id because album titles are not unique
-    pub async fn album_exists(&self, title: &str, artist_id: i64) -> Result<bool, String> {
-        let count: (i64,) =
-            sqlx::query_as("SELECT COUNT(*) FROM albums WHERE title = ? AND artist_id = ?")
-                .bind(title.trim())
-                .bind(artist_id)
-                .fetch_one(&self.db)
-                .await
-                .map_err(|e| format!("Database error: {}", e))?;
-        Ok(count.0 > 0)
-    }
-
-    pub async fn find_or_create_album(&self, title: &str, artist_id: i64) -> Result<i64, String> {
-        let trimmed = title.trim();
-        if trimmed.is_empty() {
-            return Ok(UNKNOWN_ALBUM_ID);
-        }
-
-        // Find existing album by title + artist
-        if let Some(id) = sqlx::query_scalar!(
-            "SELECT id FROM albums WHERE title = ? AND artist_id = ?",
-            trimmed,
-            artist_id
-        )
-        .fetch_optional(&self.db)
-        .await
-        .map_err(|e| format!("Album lookup failed: {}", e))?
-        {
-            return Ok(id);
-        }
-
-        // Create new
-        let id = sqlx::query_scalar!(
-            "INSERT INTO albums (title, artist_id) VALUES (?, ?) RETURNING id",
-            trimmed,
-            artist_id
-        )
-        .fetch_one(&self.db)
-        .await
-        .map_err(|e| format!("Album creation failed: {}", e))?
-        .ok_or_else(|| "Failed to get inserted album ID".to_string())?;
-
-        Ok(id)
+        let mut conn = self.db.acquire().await.map_err(db_err)?;
+        albums::find_or_create_artist(&mut conn, name).await
     }
 
     // track queries
@@ -242,13 +118,16 @@ impl Database {
             return Ok(-existing_id); // negative value indicates dupe
         }
 
-        let artist_id = self.find_or_create_artist(&track.artist).await?;
-        let album_id = self.find_or_create_album(&track.album, artist_id).await?;
+        // one transaction: a failed insert must not leave an empty album or artist behind
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
+        let artist_id = albums::find_or_create_artist(&mut tx, &track.artist).await?;
+        let album_id = albums::album_for_track(&mut tx, &track, artist_id).await?;
 
         // insert
         let id = sqlx::query("INSERT INTO tracks (file_path, title,
-         artist_id, album_id, duration_ms, file_format, file_size, date_added, thumbnail_base64, thumbnail_mime)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
+         artist_id, album_id, duration_ms, file_format, file_size, date_added, thumbnail_base64, thumbnail_mime,
+         track_number, disc_number)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
         .bind(&file_path)
         .bind(track.title)
         .bind(artist_id)
@@ -259,10 +138,14 @@ impl Database {
         .bind(track.date_added.unwrap_or_else(|| current_date_as_int()))
         .bind(track.thumbnail_base64.as_deref())
         .bind(track.thumbnail_mime.as_deref())
-        .fetch_one(&self.db) // Use fetch_one with RETURNING id
+        .bind(track.track_number)
+        .bind(track.disc_number)
+        .fetch_one(&mut *tx) // Use fetch_one with RETURNING id
         .await
-        .map_err(|e| format!("Database error: {}", e))?
+        .map_err(db_err)?
         .get::<i64, _>(0); // Retrieve the returned ID
+
+        tx.commit().await.map_err(db_err)?;
 
         Ok(id)
     }
@@ -273,11 +156,14 @@ impl Database {
         // queue_items rows, and the in-memory queue must be updated in the same step
         let mut queue = self.queue.lock().await;
 
+        let mut tx = self.db.begin().await.map_err(db_err)?;
         sqlx::query("DELETE FROM tracks WHERE id = ?")
             .bind(track_id)
-            .execute(&self.db)
+            .execute(&mut *tx)
             .await
-            .map_err(|e| format!("Database error: {}", e))?;
+            .map_err(db_err)?;
+        albums::remove_empty_albums(&mut tx).await?;
+        tx.commit().await.map_err(db_err)?;
 
         let mut next = queue.clone();
         let current_removed = next.remove_track(track_id);
@@ -510,55 +396,6 @@ pub async fn find_or_create_artist(
     name: &str,
 ) -> Result<i64, String> {
     state.find_or_create_artist(name).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn get_albums(state: tauri::State<'_, Database>) -> Result<Vec<Album>, String> {
-    state.get_albums().await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn get_album(state: tauri::State<'_, Database>, title: String) -> Result<Album, String> {
-    state.get_album(title).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn add_album(
-    state: tauri::State<'_, Database>,
-    title: String,
-    artist_id: i64,
-    cover_path: String,
-) -> Result<i64, String> {
-    state.add_album(title, artist_id, cover_path).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn remove_album(state: tauri::State<'_, Database>, id: i64) -> Result<(), String> {
-    state.remove_album(id).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn album_exists(
-    state: tauri::State<'_, Database>,
-    title: String,
-    artist_id: i64,
-) -> Result<bool, String> {
-    state.album_exists(&title, artist_id).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn find_or_create_album(
-    state: tauri::State<'_, Database>,
-    title: &str,
-    artist_id: i64,
-) -> Result<i64, String> {
-    state.find_or_create_album(title, artist_id).await
 }
 
 #[allow(dead_code)]

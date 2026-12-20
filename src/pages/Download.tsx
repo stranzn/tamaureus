@@ -385,6 +385,9 @@ export default function DownloadPage() {
             title={job().track!.title}
             artist={job().track!.artist}
             album={job().track!.album}
+            albumArtist={job().track!.album_artist}
+            trackNumber={job().track!.track_number}
+            discNumber={job().track!.disc_number}
             fileFormat={job().track!.file_format}
             fileSize={job().track!.file_size}
             durationMs={job().track!.duration_ms}
