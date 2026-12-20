@@ -18,8 +18,7 @@ export interface QueueTrack {
   file_path: string;
   duration_ms: number;
   artist_name: string;
-  album_title: string;
-  cover_path: string | null;
+  album_title: string | null;
   thumbnail_base64?: string | null;
   thumbnail_mime?: string | null;
 }

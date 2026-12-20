@@ -80,19 +80,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             // database functions
             // artist functions
-            db::get_artists,
-            db::get_artist,
-            db::add_artist,
-            db::remove_artist,
-            db::artist_exists,
-            db::find_or_create_artist,
+            db::artists::get_artists,
+            db::artists::split_artist_credit,
             // album functions
             db::albums::get_albums,
             db::albums::get_album,
             db::albums::get_album_tracks,
             db::albums::find_album_match,
             // track functions
-            db::get_tracks,
             db::get_tracks_with_names,
             db::add_track,
             db::remove_track,

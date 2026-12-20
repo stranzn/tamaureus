@@ -1,4 +1,3 @@
-use chrono::{Datelike, Local};
 use std::fs;
 use std::path::Path;
 use tauri::AppHandle;
@@ -33,13 +32,6 @@ pub async fn move_file_to_dir(
         .map_err(|e| format!("Failed to move file: {}", e))?;
 
     Ok(dest_path.to_string_lossy().into_owned())
-}
-
-pub fn current_date_as_int() -> i64 {
-    let now = Local::now();
-    (now.year() as i64) * 10000 
-        + (now.month() as i64) * 100 
-        + (now.day() as i64)
 }
 
 #[allow(dead_code)]

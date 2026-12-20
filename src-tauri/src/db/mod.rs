@@ -1,150 +1,162 @@
-use sqlx::Row;
-
 pub mod albums;
+pub mod artists;
+
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use sha2::{Digest, Sha256};
+use sqlx::SqliteConnection;
 
 use crate::{
-    models::{
-        AppState as Database, Artist, ExtractedTrack, Playlist, PlaylistPreview, Track,
-    },
-    utils::current_date_as_int,
+    models::{AppState as Database, ExtractedTrack, Playlist, PlaylistPreview, Track},
+    utils::tag_reader::read_text_tags,
 };
-
-const UNKNOWN_ARTIST_ID: i64 = 1;
-const UNKNOWN_ALBUM_ID: i64 = 1;
 
 fn db_err(e: sqlx::Error) -> String {
     format!("Database error: {}", e)
 }
 
+// What different spellings of one name have in common. Stored in the *_key columns
+// because SQLite's own case-insensitive comparison only knows ASCII
+pub fn name_key(name: &str) -> String {
+    name.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+// every query that returns a models::Track starts with this
+const TRACK_SELECT: &str = "
+    SELECT t.id, t.file_path, t.title, t.album_id, t.disc_number, t.track_number,
+           t.duration_ms, t.file_format, t.file_size, t.added_at,
+           t.artist_credit AS artist_name,
+           al.title        AS album_name,
+           aw.data         AS thumbnail_base64,
+           aw.mime         AS thumbnail_mime
+    FROM tracks t
+    LEFT JOIN albums   al ON al.id = t.album_id
+    LEFT JOIN artworks aw ON aw.id = t.artwork_id";
+
+// the same picture is stored once, however many songs use it
+async fn save_artwork(
+    conn: &mut SqliteConnection,
+    track: &ExtractedTrack,
+) -> Result<Option<i64>, String> {
+    let Some(encoded) = track.thumbnail_base64.as_deref().filter(|b| !b.is_empty()) else {
+        return Ok(None);
+    };
+    let data = STANDARD.decode(encoded).map_err(|e| format!("Invalid cover art: {e}"))?;
+
+    sqlx::query_scalar(
+        "INSERT INTO artworks (hash, mime, data) VALUES (?, ?, ?)
+         ON CONFLICT (hash) DO UPDATE SET hash = hash RETURNING id",
+    )
+    .bind(hex::encode(Sha256::digest(&data)))
+    .bind(track.thumbnail_mime.as_deref().unwrap_or("image/jpeg"))
+    .bind(data)
+    .fetch_one(conn)
+    .await
+    .map(Some)
+    .map_err(db_err)
+}
+
+// albums, artists and artworks exist as long as a song uses them
+async fn remove_unused(conn: &mut SqliteConnection) -> Result<(), String> {
+    for sql in [
+        "DELETE FROM albums WHERE NOT EXISTS (SELECT 1 FROM tracks WHERE album_id = albums.id)",
+        "DELETE FROM artists
+         WHERE NOT EXISTS (SELECT 1 FROM track_artists WHERE artist_id = artists.id)
+           AND NOT EXISTS (SELECT 1 FROM album_artists WHERE artist_id = artists.id)",
+        "DELETE FROM artworks WHERE NOT EXISTS (SELECT 1 FROM tracks WHERE artwork_id = artworks.id)",
+    ] {
+        sqlx::query(sql).execute(&mut *conn).await.map_err(db_err)?;
+    }
+    Ok(())
+}
+
 #[allow(dead_code)]
 impl Database {
-    // artist queries
-    pub async fn get_artists(&self) -> Result<Vec<Artist>, String> {
-        sqlx::query_as::<_, Artist>("SELECT id, name FROM artists ORDER BY name")
-            .fetch_all(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))
-    }
-
-    pub async fn get_artist(&self, name: String) -> Result<Artist, String> {
-        sqlx::query_as::<_, Artist>("SELECT id, name FROM artists WHERE name = ?")
-            .bind(name)
-            .fetch_one(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))
-    }
-
-    pub async fn add_artist(&self, name: String) -> Result<i64, String> {
-        let name = name.trim().to_string();
-
-        // try to insert, ignore if exists
-        sqlx::query("INSERT OR IGNORE INTO artists (name) VALUES (?)")
-            .bind(&name)
-            .execute(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))?;
-
-        // fetch id
-        let (id,): (i64,) = sqlx::query_as("SELECT id FROM artists WHERE name = ?")
-            .bind(&name)
-            .fetch_one(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))?;
-
-        Ok(id)
-    }
-
-    pub async fn remove_artist(&self, id: i64) -> Result<(), String> {
-        sqlx::query("DELETE FROM artists WHERE id = ?")
-            .bind(id)
-            .execute(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))?;
-
-        Ok(())
-    }
-
-    pub async fn artist_exists(&self, name: &str) -> Result<bool, String> {
-        let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM artists WHERE name = ?")
-            .bind(name.trim())
-            .fetch_one(&self.db)
-            .await
-            .map_err(|e| format!("Database error: {}", e))?;
-
-        Ok(count.0 > 0)
-    }
-
-    pub async fn find_or_create_artist(&self, name: &str) -> Result<i64, String> {
-        let mut conn = self.db.acquire().await.map_err(db_err)?;
-        albums::find_or_create_artist(&mut conn, name).await
-    }
-
     // track queries
-
-    // TODO: implement functions for tracks
-
-    //
-    pub async fn get_tracks(&self) -> Result<Vec<Track>, String> {
-        sqlx::query_as::<_, Track>("SELECT id, file_path, title, artist_id, album_id, duration_ms, file_format, file_size, date_added, thumbnail_base64, thumbnail_mime FROM tracks ORDER BY title")
+    pub async fn get_tracks_with_names(&self) -> Result<Vec<Track>, String> {
+        sqlx::query_as(&format!("{TRACK_SELECT} ORDER BY t.title COLLATE NOCASE"))
             .fetch_all(&self.db)
             .await
-            .map_err(|e| format!("Database error: {}", e))
-    }
-
-    pub async fn get_tracks_with_names(&self) -> Result<Vec<Track>, String> {
-        sqlx::query_as::<_, Track>(
-            r#"
-        SELECT 
-            t.*,
-            a.name          AS artist_name,
-            al.title        AS album_name
-        FROM tracks t
-        LEFT JOIN artists   a  ON t.artist_id = a.id
-        LEFT JOIN albums    al ON t.album_id  = al.id
-        ORDER BY t.title COLLATE NOCASE
-        "#,
-        )
-        .fetch_all(&self.db)
-        .await
-        .map_err(|e| format!("Database error: {}", e))
+            .map_err(db_err)
     }
 
     // opting to have struct as argument here because of the number of properties
     pub async fn add_track(&self, track: ExtractedTrack) -> Result<i64, String> {
-        let file_path = track.file_path.clone();
-
         // check if exists
-        if let Some(existing_id) = self.track_exists(&file_path).await? {
+        if let Some(existing_id) = self.track_exists(&track.file_path).await? {
             return Ok(-existing_id); // negative value indicates dupe
         }
 
+        // blocking file IO, so before the transaction and off the async runtime
+        let path = track.file_path.clone();
+        let tags = tokio::task::spawn_blocking(move || read_text_tags(&path))
+            .await
+            .map_err(|e| e.to_string())?;
+
         // one transaction: a failed insert must not leave an empty album or artist behind
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
-        let artist_id = albums::find_or_create_artist(&mut tx, &track.artist).await?;
-        let album_id = albums::album_for_track(&mut tx, &track, artist_id).await?;
 
-        // insert
-        let id = sqlx::query("INSERT INTO tracks (file_path, title,
-         artist_id, album_id, duration_ms, file_format, file_size, date_added, thumbnail_base64, thumbnail_mime,
-         track_number, disc_number)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id")
-        .bind(&file_path)
-        .bind(track.title)
-        .bind(artist_id)
+        // the artists as confirmed by the user; worked out from the credit if there are none
+        let mut names = artists::clean_names(&track.artists);
+        if names.is_empty() {
+            let known = artists::known_artists(&mut tx).await?;
+            let credited = artists::split_credit(&track.artist, &[], &known);
+            names = credited.into_iter().map(|a| a.name).collect();
+        }
+        let credit = match track.artist.trim() {
+            _ if names.is_empty() => String::new(),
+            "" => names.join(", "),
+            credit => credit.to_string(),
+        };
+
+        let album_id = albums::album_for_track(&mut tx, &track, &names).await?;
+        let artwork_id = save_artwork(&mut tx, &track).await?;
+
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO tracks (file_path, title, artist_credit, album_id, disc_number,
+                track_number, artwork_id, duration_ms, file_format, file_size)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        )
+        .bind(&track.file_path)
+        .bind(&track.title)
+        .bind(credit)
         .bind(album_id)
-        .bind(track.duration_ms)
-        .bind(track.file_format)
-        .bind(track.file_size)
-        .bind(track.date_added.unwrap_or_else(|| current_date_as_int()))
-        .bind(track.thumbnail_base64.as_deref())
-        .bind(track.thumbnail_mime.as_deref())
-        .bind(track.track_number)
         .bind(track.disc_number)
-        .fetch_one(&mut *tx) // Use fetch_one with RETURNING id
+        .bind(track.track_number)
+        .bind(artwork_id)
+        .bind(track.duration_ms)
+        .bind(&track.file_format)
+        .bind(track.file_size)
+        .fetch_one(&mut *tx)
         .await
-        .map_err(db_err)?
-        .get::<i64, _>(0); // Retrieve the returned ID
+        .map_err(db_err)?;
 
+        for (position, name) in names.iter().enumerate() {
+            let artist_id = artists::find_or_create_artist(&mut tx, name).await?;
+            sqlx::query("INSERT INTO track_artists (track_id, artist_id, position) VALUES (?, ?, ?)")
+                .bind(id)
+                .bind(artist_id)
+                .bind(position as i64)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+        }
+
+        for (position, (key, value)) in tags.iter().enumerate() {
+            sqlx::query("INSERT INTO track_tags (track_id, key, position, value) VALUES (?, ?, ?, ?)")
+                .bind(id)
+                .bind(key)
+                .bind(position as i64)
+                .bind(value)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+        }
+
+        // joining an album can replace its artists, leaving one unused
+        remove_unused(&mut tx).await?;
         tx.commit().await.map_err(db_err)?;
 
         Ok(id)
@@ -162,7 +174,7 @@ impl Database {
             .execute(&mut *tx)
             .await
             .map_err(db_err)?;
-        albums::remove_empty_albums(&mut tx).await?;
+        remove_unused(&mut tx).await?;
         tx.commit().await.map_err(db_err)?;
 
         let mut next = queue.clone();
@@ -196,48 +208,30 @@ impl Database {
         .map_err(|e| format!("Database error: {}", e))
     }
 
-    // This is hella long because it fetches 4 separate thumbnails for the playlist preview, but it saves a lot of complexity on the frontend
+    // Fetches the first 4 covers along with each playlist, so the frontend doesn't have to
     pub async fn get_playlists_with_previews(&self) -> Result<Vec<PlaylistPreview>, String> {
-        sqlx::query_as::<_, PlaylistPreview>(
-            r#"
-            SELECT
-                p.id,
-                p.name,
-                p.description,
-                p.cover_path,
-                (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS track_count,
-                (SELECT t.thumbnail_base64 FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 0) AS thumb1_base64,
-                (SELECT t.thumbnail_mime FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 0) AS thumb1_mime,
-                (SELECT t.thumbnail_base64 FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 1) AS thumb2_base64,
-                (SELECT t.thumbnail_mime FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 1) AS thumb2_mime,
-                (SELECT t.thumbnail_base64 FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 2) AS thumb3_base64,
-                (SELECT t.thumbnail_mime FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 2) AS thumb3_mime,
-                (SELECT t.thumbnail_base64 FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 3) AS thumb4_base64,
-                (SELECT t.thumbnail_mime FROM playlist_tracks pt JOIN tracks t ON pt.track_id = t.id
-                WHERE pt.playlist_id = p.id AND t.thumbnail_base64 IS NOT NULL
-                ORDER BY pt.position LIMIT 1 OFFSET 3) AS thumb4_mime
-            FROM playlists p
-            WHERE p.is_system = 0
-            ORDER BY p.name COLLATE NOCASE
-            "#,
-        )
-        .fetch_all(&self.db)
-        .await
-        .map_err(|e| format!("Database error: {}", e))
+        let thumbs: String = (0..4)
+            .flat_map(|n| [(n, "data", "base64"), (n, "mime", "mime")])
+            .map(|(n, column, name)| {
+                format!(
+                    ", (SELECT aw.{column} FROM playlist_tracks pt
+                        JOIN tracks t    ON t.id  = pt.track_id
+                        JOIN artworks aw ON aw.id = t.artwork_id
+                        WHERE pt.playlist_id = p.id
+                        ORDER BY pt.position LIMIT 1 OFFSET {n}) AS thumb{}_{name}",
+                    n + 1
+                )
+            })
+            .collect();
+        let sql = format!(
+            "SELECT p.id, p.name, p.description, p.cover_path,
+                    (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS track_count
+                    {thumbs}
+             FROM playlists p
+             WHERE p.is_system = 0
+             ORDER BY p.name COLLATE NOCASE"
+        );
+        sqlx::query_as(&sql).fetch_all(&self.db).await.map_err(db_err)
     }
 
     pub async fn save_playlist(
@@ -273,27 +267,18 @@ impl Database {
         Ok(playlist_id)
     }
 
-    // Returns tracks in position order, with artist/album names joined in
-    // (same shape as get_tracks_with_names so the frontend can reuse the same type)
+    // Returns tracks in position order
     pub async fn get_playlist_tracks(&self, playlist_id: i64) -> Result<Vec<Track>, String> {
-        sqlx::query_as::<_, Track>(
-            r#"
-            SELECT
-                t.*,
-                a.name   AS artist_name,
-                al.title AS album_name
-            FROM playlist_tracks pt
-            JOIN   tracks  t  ON pt.track_id  = t.id
-            LEFT JOIN artists  a  ON t.artist_id  = a.id
-            LEFT JOIN albums   al ON t.album_id   = al.id
-            WHERE pt.playlist_id = ?
-            ORDER BY pt.position
-            "#,
-        )
+        sqlx::query_as(&format!(
+            "{TRACK_SELECT}
+             JOIN playlist_tracks pt ON pt.track_id = t.id
+             WHERE pt.playlist_id = ?
+             ORDER BY pt.position"
+        ))
         .bind(playlist_id)
         .fetch_all(&self.db)
         .await
-        .map_err(|e| format!("Database error: {}", e))
+        .map_err(db_err)
     }
 
     // Delete + re-insert is the cleanest way to handle reordering without
@@ -356,54 +341,6 @@ impl Database {
 }
 
 // Tauri Commands
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn get_artists(state: tauri::State<'_, Database>) -> Result<Vec<Artist>, String> {
-    state.get_artists().await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn get_artist(state: tauri::State<'_, Database>, name: String) -> Result<Artist, String> {
-    state.get_artist(name).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn add_artist(state: tauri::State<'_, Database>, name: String) -> Result<i64, String> {
-    state.add_artist(name).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn remove_artist(state: tauri::State<'_, Database>, id: i64) -> Result<(), String> {
-    state.remove_artist(id).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn artist_exists(
-    state: tauri::State<'_, Database>,
-    name: String,
-) -> Result<bool, String> {
-    state.artist_exists(&name).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn find_or_create_artist(
-    state: tauri::State<'_, Database>,
-    name: &str,
-) -> Result<i64, String> {
-    state.find_or_create_artist(name).await
-}
-
-#[allow(dead_code)]
-#[tauri::command]
-pub async fn get_tracks(state: tauri::State<'_, Database>) -> Result<Vec<Track>, String> {
-    state.get_tracks().await
-}
-
 #[allow(dead_code)]
 #[tauri::command]
 pub async fn get_tracks_with_names(
@@ -483,4 +420,142 @@ pub async fn delete_playlist(state: tauri::State<'_, Database>, id: i64) -> Resu
 #[tauri::command]
 pub async fn remove_track(state: tauri::State<'_, Database>, track_id: i64) -> Result<bool, String> {
     state.remove_track(track_id).await
+}
+
+#[cfg(test)]
+pub(crate) async fn test_library() -> Database {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!().run(&pool).await.unwrap();
+    Database {
+        db: pool,
+        queue: Default::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn song(title: &str, artist: &str) -> ExtractedTrack {
+        ExtractedTrack {
+            file_path: format!("/music/{title}.mp3"),
+            title: title.into(),
+            artist: artist.into(),
+            album: "Album".into(),
+            file_format: "mp3".into(),
+            thumbnail_base64: Some(STANDARD.encode(b"cover")),
+            thumbnail_mime: Some("image/png".into()),
+            ..Default::default()
+        }
+    }
+
+    async fn count(lib: &Database, table: &str) -> i64 {
+        sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+            .fetch_one(&lib.db)
+            .await
+            .unwrap()
+    }
+
+    async fn titles_by(lib: &Database, artist: &str) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT t.title FROM tracks t
+             JOIN track_artists ta ON ta.track_id = t.id
+             JOIN artists ar ON ar.id = ta.artist_id
+             WHERE ar.name_key = ? ORDER BY t.title",
+        )
+        .bind(name_key(artist))
+        .fetch_all(&lib.db)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_collaboration_belongs_to_each_artist() {
+        let lib = test_library().await;
+        lib.add_track(song("1", "A")).await.unwrap();
+        lib.add_track(song("2", "B")).await.unwrap();
+        lib.add_track(song("3", "A & B")).await.unwrap();
+
+        assert_eq!(count(&lib, "artists").await, 2);
+        assert_eq!(titles_by(&lib, "A").await, ["1", "3"]);
+        assert_eq!(titles_by(&lib, "B").await, ["2", "3"]);
+        // shown the way it's written on the song
+        assert_eq!(lib.get_tracks_with_names().await.unwrap()[2].artist_name, "A & B");
+    }
+
+    #[tokio::test]
+    async fn the_confirmed_artists_win_over_the_credit() {
+        let lib = test_library().await;
+        let mut s = song("1", "New One & New Two");
+        s.artists = vec!["New One".into(), "New Two".into()];
+        lib.add_track(s).await.unwrap();
+        assert_eq!(titles_by(&lib, "new two").await, ["1"]);
+
+        let mut s = song("2", "");
+        s.artists = vec!["X".into(), "Y".into()];
+        lib.add_track(s).await.unwrap();
+        assert_eq!(lib.get_tracks_with_names().await.unwrap()[1].artist_name, "X, Y");
+    }
+
+    #[tokio::test]
+    async fn covers_are_shared_and_readable_everywhere() {
+        let lib = test_library().await;
+        let a = lib.add_track(song("1", "A")).await.unwrap();
+        let b = lib.add_track(song("2", "A")).await.unwrap();
+        assert_eq!(count(&lib, "artworks").await, 1);
+
+        let cover = Some(STANDARD.encode(b"cover"));
+        let base64 = |image: &Option<crate::models::Image>| image.as_ref().map(|i| i.0.clone());
+        let tracks = lib.get_tracks_with_names().await.unwrap();
+        assert_eq!(base64(&tracks[0].thumbnail_base64), cover);
+        assert_eq!(base64(&lib.get_albums().await.unwrap()[0].thumbnail_base64), cover);
+
+        let playlist = lib.save_playlist("P".into(), None, None, vec![b, a]).await.unwrap();
+        let previews = lib.get_playlists_with_previews().await.unwrap();
+        assert_eq!(base64(&previews[0].thumb2_base64), cover);
+        assert_eq!(previews[0].thumb2_mime.as_deref(), Some("image/png"));
+        assert!(previews[0].thumb3_base64.is_none());
+        let songs = lib.get_playlist_tracks(playlist).await.unwrap();
+        assert_eq!(songs.iter().map(|t| t.id).collect::<Vec<_>>(), [b, a]);
+    }
+
+    #[tokio::test]
+    async fn removing_the_last_song_leaves_nothing_behind() {
+        let lib = test_library().await;
+        let a = lib.add_track(song("1", "A")).await.unwrap();
+        let b = lib.add_track(song("2", "A feat. B")).await.unwrap();
+        lib.remove_track(b).await.unwrap();
+        assert_eq!((count(&lib, "artists").await, count(&lib, "albums").await), (1, 1));
+        lib.remove_track(a).await.unwrap();
+        for table in ["artists", "albums", "artworks", "track_artists", "album_artists"] {
+            assert_eq!(count(&lib, table).await, 0, "{table}");
+        }
+    }
+
+    #[tokio::test]
+    async fn every_text_tag_of_the_file_is_kept() {
+        use lofty::{config::WriteOptions, prelude::*, tag::*};
+        let path = crate::utils::tag_reader::tests::silent_wav("all-tags");
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.set_genre("Jazz".to_string());
+        tag.insert_text(ItemKey::Isrc, "X123".to_string());
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+
+        let lib = test_library().await;
+        let mut s = song("1", "A");
+        s.file_path = path.to_string_lossy().into_owned();
+        lib.add_track(s).await.unwrap();
+        let tags: Vec<(String, String)> =
+            sqlx::query_as("SELECT key, value FROM track_tags ORDER BY key")
+                .fetch_all(&lib.db)
+                .await
+                .unwrap();
+        assert!(tags.contains(&("GENRE".into(), "Jazz".into())), "{tags:?}");
+        assert!(tags.contains(&("ISRC".into(), "X123".into())), "{tags:?}");
+        std::fs::remove_file(path).unwrap();
+    }
 }

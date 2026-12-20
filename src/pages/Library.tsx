@@ -175,15 +175,16 @@ export default function Library() {
         filePath={currentUploadPath()}
         title={meta().title}
         artist={meta().artist}
+        artists={meta().artists}
         album={meta().album}
         albumArtist={meta().albumArtist}
+        albumArtists={meta().albumArtists}
         trackNumber={meta().trackNumber}
         discNumber={meta().discNumber}
         onConfirmed={refreshSongs}
         fileFormat={meta().fileFormat}
         fileSize={meta().fileSize}
         durationMs={meta().duration}
-        dateAdded={meta().dateAdded}
         thumbnailBase64={meta().thumbBase64}
         thumbnailMime={meta().thumbMime}
       />

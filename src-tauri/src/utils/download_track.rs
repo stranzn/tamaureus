@@ -11,7 +11,7 @@ use base64::{engine::general_purpose, Engine as _};
 use lofty::config::WriteOptions;
 use lofty::prelude::{Accessor, AudioFile, TagExt, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, Tag};
+use lofty::tag::{ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -60,10 +60,14 @@ struct YtdlpMetadata {
     track: Option<String>,
     artist: Option<String>,
     creator: Option<String>,
+    // the same as separate names
+    artists: Option<Vec<String>>,
+    creators: Option<Vec<String>>,
     uploader: Option<String>,
     channel: Option<String>,
     album: Option<String>,
     album_artist: Option<String>,
+    album_artists: Option<Vec<String>>,
     // untyped so an odd value can't make the rest of the metadata unreadable
     track_number: serde_json::Value,
     disc_number: serde_json::Value,
@@ -198,7 +202,7 @@ fn non_empty(s: &Option<String>) -> Option<String> {
         .map(str::to_string)
 }
 
-// returns (title, artist, album)
+// returns (title, artist, album); artist and album are empty when unknown
 fn derive_track_info(meta: &YtdlpMetadata) -> (String, String, String) {
     let explicit_artist = non_empty(&meta.artist).or_else(|| non_empty(&meta.creator));
     let channel = non_empty(&meta.uploader)
@@ -231,10 +235,8 @@ fn derive_track_info(meta: &YtdlpMetadata) -> (String, String, String) {
     } else {
         title
     };
-    let artist = artist
-        .filter(|a| !a.is_empty())
-        .unwrap_or_else(|| "Unknown Artist".to_string());
-    let album = non_empty(&meta.album).unwrap_or_else(|| "Unknown Album".to_string());
+    let artist = artist.unwrap_or_default();
+    let album = non_empty(&meta.album).unwrap_or_default();
 
     (title, artist, album)
 }
@@ -327,13 +329,7 @@ fn read_file_details(path: &Path) -> (Option<(String, String)>, Option<i64>) {
 }
 
 // write the user-confirmed metadata into the file so it survives outside this app
-fn write_tags(
-    path: &Path,
-    title: &str,
-    artist: &str,
-    album: &str,
-    album_artist: Option<&str>,
-) -> Result<(), String> {
+fn write_tags(path: &Path, track: &ExtractedTrack) -> Result<(), String> {
     let mut tagged = Probe::open(path)
         .and_then(|p| p.read())
         .map_err(|e| e.to_string())?;
@@ -346,15 +342,30 @@ fn write_tags(
         .primary_tag_mut()
         .ok_or_else(|| "file has no writable tag".to_string())?;
 
-    tag.set_title(title.to_string());
-    tag.set_artist(artist.to_string());
-    tag.set_album(album.to_string());
-    match album_artist {
-        Some(name) => {
-            tag.insert_text(ItemKey::AlbumArtist, name.to_string());
+    let is_id3 = tag.tag_type() == TagType::Id3v2;
+    // an empty field removes the tag
+    let mut set = |key: ItemKey, values: &[&str]| {
+        tag.remove_key(&key);
+        let values: Vec<&str> =
+            values.iter().map(|v| v.trim()).filter(|v| !v.is_empty()).collect();
+        if is_id3 {
+            // ID3v2 keeps several values in one frame, separated by NUL
+            if !values.is_empty() {
+                tag.push(TagItem::new(key, ItemValue::Text(values.join("\0"))));
+            }
+        } else {
+            for value in values {
+                tag.push(TagItem::new(key.clone(), ItemValue::Text(value.to_string())));
+            }
         }
-        None => tag.remove_key(&ItemKey::AlbumArtist),
-    }
+    };
+    set(ItemKey::TrackTitle, &[&track.title]);
+    set(ItemKey::TrackArtist, &[&track.artist]);
+    set(ItemKey::AlbumTitle, &[&track.album]);
+    set(ItemKey::AlbumArtist, &[track.album_artist.as_deref().unwrap_or_default()]);
+    let artists: Vec<&str> = track.artists.iter().map(String::as_str).collect();
+    set(ItemKey::TrackArtists, &artists);
+
     tag.save_to_path(path, WriteOptions::default())
         .map_err(|e| e.to_string())
 }
@@ -502,7 +513,7 @@ pub async fn download_song(
         .args([
             "--print",
             &format!(
-                "after_move:{JSON_MARKER}%(.{{title,track,artist,creator,uploader,channel,album,album_artist,track_number,disc_number,duration,filepath}})j"
+                "after_move:{JSON_MARKER}%(.{{title,track,artist,artists,creator,creators,uploader,channel,album,album_artist,album_artists,track_number,disc_number,duration,filepath}})j"
             ),
         ])
         .args(["--output", &job_dir.join("%(id)s.%(ext)s").to_string_lossy()]);
@@ -654,6 +665,12 @@ pub async fn download_song(
 
     let (title, artist, album) = derive_track_info(&metadata);
     let album_artist = non_empty(&metadata.album_artist);
+    // only when they're what `artist` was taken from
+    let artists = if non_empty(&metadata.artist).is_some() {
+        metadata.artists.unwrap_or_default()
+    } else {
+        metadata.creators.unwrap_or_default()
+    };
     let track_number = metadata.track_number.as_i64().filter(|n| *n > 0);
     let disc_number = metadata.disc_number.as_i64().filter(|n| *n > 0);
 
@@ -697,15 +714,16 @@ pub async fn download_song(
         file_path: staged_path.to_string_lossy().to_string(),
         title,
         artist,
+        artists,
         album,
         album_artist,
+        album_artists: metadata.album_artists.unwrap_or_default(),
         track_number,
         disc_number,
         album_id: None,
         duration_ms,
         file_format: AUDIO_FORMAT.to_string(),
         file_size,
-        date_added: None,
         thumbnail_base64: Some(thumbnail_base64),
         thumbnail_mime: Some(thumbnail_mime),
     })
@@ -735,8 +753,6 @@ pub async fn confirm_track_import(
     if title.is_empty() {
         return Err("title can't be empty".to_string());
     }
-    let artist = if artist.is_empty() { "Unknown Artist".to_string() } else { artist };
-    let album = if album.is_empty() { "Unknown Album".to_string() } else { album };
 
     let music_dir = resolve_music_dir(&app)?;
     tokio::fs::create_dir_all(&music_dir)
@@ -746,7 +762,7 @@ pub async fn confirm_track_import(
     let ext = sanitize_filename(&extracted.file_format);
     let stem = format!(
         "{} - {}",
-        sanitize_filename(&artist),
+        sanitize_filename(if artist.is_empty() { "Unknown Artist" } else { &artist }),
         sanitize_filename(&title)
     );
     let preferred_path = music_dir.join(format!("{stem}.{ext}"));
@@ -771,14 +787,18 @@ pub async fn confirm_track_import(
     // an unrelated file with the same name on disk must never be overwritten
     let final_path = unique_path(&music_dir, &stem, &ext);
 
-    let tag_path = staged_path.clone();
-    let album_artist = non_empty(&extracted.album_artist);
-    let (t, a, al, aa) = (title.clone(), artist.clone(), album.clone(), album_artist.clone());
-    if let Err(e) = tokio::task::spawn_blocking(move || {
-        write_tags(&tag_path, &t, &a, &al, aa.as_deref())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    let confirmed = ExtractedTrack {
+        file_path: final_path.to_string_lossy().to_string(),
+        title,
+        artist,
+        album,
+        ..extracted
+    };
+
+    let (tag_path, track) = (staged_path.clone(), confirmed.clone());
+    if let Err(e) = tokio::task::spawn_blocking(move || write_tags(&tag_path, &track))
+        .await
+        .map_err(|e| e.to_string())?
     {
         // not fatal: the database has the right metadata either way
         eprintln!("could not write tags to {}: {e}", staged_path.display());
@@ -786,16 +806,7 @@ pub async fn confirm_track_import(
 
     move_file(&staged_path, &final_path).await?;
 
-    let final_extracted = ExtractedTrack {
-        file_path: final_path.to_string_lossy().to_string(),
-        title,
-        artist,
-        album,
-        album_artist,
-        ..extracted
-    };
-
-    let id = state.add_track(final_extracted).await?;
+    let id = state.add_track(confirmed).await?;
 
     Ok(DownloadResult {
         id: id.abs(),
@@ -873,7 +884,7 @@ mod tests {
             derive_track_info(&meta("Rick Astley - Never Gonna Give You Up (Official Video)", "Rick Astley"));
         assert_eq!(title, "Never Gonna Give You Up");
         assert_eq!(artist, "Rick Astley");
-        assert_eq!(album, "Unknown Album");
+        assert_eq!(album, "");
     }
 
     #[test]
@@ -904,10 +915,11 @@ mod tests {
     #[test]
     fn reads_album_details_from_json() {
         let m: YtdlpMetadata =
-            serde_json::from_str(r#"{"album":"X","album_artist":"Y","track_number":3}"#).unwrap();
+            serde_json::from_str(r#"{"album":"X","album_artist":"Y","track_number":3,"artists":["P","Q"],"creators":null}"#).unwrap();
         assert_eq!(m.album_artist.as_deref(), Some("Y"));
         assert_eq!(m.track_number.as_i64(), Some(3));
         assert_eq!(m.disc_number.as_i64(), None);
+        assert_eq!(m.artists.unwrap(), ["P", "Q"]);
         // an odd number must not throw the title away
         let m: YtdlpMetadata =
             serde_json::from_str(r#"{"title":"T","track_number":"A1"}"#).unwrap();
@@ -919,7 +931,7 @@ mod tests {
         let (title, artist, album) = derive_track_info(&YtdlpMetadata::default());
         assert_eq!(
             (title.as_str(), artist.as_str(), album.as_str()),
-            ("Unknown Title", "Unknown Artist", "Unknown Album")
+            ("Unknown Title", "", "")
         );
     }
 
@@ -955,13 +967,22 @@ mod tests {
         assert_eq!(mime, "image/jpeg");
         assert!(duration.unwrap() > 0);
 
-        write_tags(&copy, "New Title", "New Artist", "New Album", Some("New Album Artist")).unwrap();
+        let track = ExtractedTrack {
+            title: "New Title".into(),
+            artist: "New Artist".into(),
+            artists: vec!["New".into(), "Artist".into()],
+            album: "New Album".into(),
+            album_artist: Some("New Album Artist".into()),
+            ..Default::default()
+        };
+        write_tags(&copy, &track).unwrap();
         let tagged = Probe::open(&copy).unwrap().read().unwrap();
         let tag = tagged.primary_tag().unwrap();
         assert_eq!(tag.title().as_deref(), Some("New Title"));
         assert_eq!(tag.artist().as_deref(), Some("New Artist"));
         assert_eq!(tag.album().as_deref(), Some("New Album"));
         assert_eq!(tag.get_string(&ItemKey::AlbumArtist), Some("New Album Artist"));
+        assert_eq!(tag.get_strings(&ItemKey::TrackArtists).collect::<Vec<_>>(), ["New", "Artist"]);
         // rewriting the text tags must keep the cover art
         assert!(read_file_details(&copy).0.is_some());
 

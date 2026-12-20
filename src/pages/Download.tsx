@@ -266,7 +266,7 @@ function JobRow(props: { job: DownloadJob; onReview: (id: string) => void }) {
 
         <div class="min-w-0 flex-1">
           <p class="text-sm text-content truncate" title={job().url}>
-            {job().track ? `${job().track!.artist} - ${job().track!.title}` : job().url}
+            {job().track ? `${job().track!.artist || "Unknown Artist"} - ${job().track!.title}` : job().url}
           </p>
         </div>
 
@@ -384,14 +384,15 @@ export default function DownloadPage() {
             filePath={job().track!.file_path}
             title={job().track!.title}
             artist={job().track!.artist}
+            artists={job().track!.artists}
             album={job().track!.album}
             albumArtist={job().track!.album_artist}
+            albumArtists={job().track!.album_artists}
             trackNumber={job().track!.track_number}
             discNumber={job().track!.disc_number}
             fileFormat={job().track!.file_format}
             fileSize={job().track!.file_size}
             durationMs={job().track!.duration_ms}
-            dateAdded={job().track!.date_added ?? 0}
             thumbnailBase64={job().track!.thumbnail_base64 ?? ""}
             thumbnailMime={job().track!.thumbnail_mime ?? ""}
             source="download"

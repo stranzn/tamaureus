@@ -92,7 +92,7 @@ export default function Album() {
                   {loaded().album.title}
                 </h1>
                 <p class="text-sm text-[var(--color-secondary)] mb-4 truncate">
-                  {loaded().album.artist_name}
+                  {loaded().album.artist_name || "Unknown Artist"}
                 </p>
 
                 <div class="flex items-center gap-3">

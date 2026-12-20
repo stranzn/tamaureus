@@ -530,15 +530,14 @@ impl AppQueue {
                         t.title,
                         t.file_path,
                         t.duration_ms,
-                        ar.name AS artist_name,
+                        COALESCE(NULLIF(t.artist_credit, ''), 'Unknown Artist') AS artist_name,
                         al.title AS album_title,
-                        al.cover_path,
-                        t.thumbnail_base64,
-                        t.thumbnail_mime
+                        aw.data AS thumbnail_base64,
+                        aw.mime AS thumbnail_mime
                     FROM queue_items qi
                     JOIN tracks t ON qi.track_id = t.id
-                    JOIN artists ar ON t.artist_id = ar.id
-                    JOIN albums al ON t.album_id = al.id
+                    LEFT JOIN albums al ON t.album_id = al.id
+                    LEFT JOIN artworks aw ON t.artwork_id = aw.id
                     ORDER BY qi.position ASC
                     "#,
                 )
@@ -773,19 +772,12 @@ mod tests {
 
     // ---- database round trips (in-memory SQLite with the real migrations) ----
 
-    async fn test_db(migrations: &[&str]) -> SqlitePool {
-        let pool = sqlx::sqlite::SqlitePoolOptions::new()
-            .max_connections(1)
-            .connect("sqlite::memory:")
-            .await
-            .unwrap();
-        for sql in migrations {
-            sqlx::raw_sql(sql).execute(&pool).await.unwrap();
-        }
+    async fn test_db() -> SqlitePool {
+        let pool = crate::db::test_library().await.db;
         for id in 1..=6 {
             sqlx::query(
-                "INSERT INTO tracks (id, file_path, title, artist_id, album_id, duration_ms, file_format, file_size)
-                 VALUES (?, ?, ?, 1, 1, 1000, 'mp3', 1)",
+                "INSERT INTO tracks (id, file_path, title, duration_ms, file_format, file_size)
+                 VALUES (?, ?, ?, 1000, 'mp3', 1)",
             )
             .bind(id)
             .bind(format!("/music/{id}.mp3"))
@@ -797,12 +789,9 @@ mod tests {
         pool
     }
 
-    const M1: &str = include_str!("../../migrations/001_create_tables.sql");
-    const M2: &str = include_str!("../../migrations/002_queue_play_order.sql");
-
     #[tokio::test]
     async fn saves_and_reloads_everything() {
-        let db = test_db(&[M1, M2]).await;
+        let db = test_db().await;
 
         let mut q = AppQueue::default();
         q.replace(&[1, 2, 3, 4, 5], 2, None);
@@ -832,12 +821,13 @@ mod tests {
         let items = response.items.unwrap();
         assert_eq!(items.len(), 6);
         assert_eq!(items[2].title, "Song 3");
+        assert_eq!(items[2].artist_name, "Unknown Artist");
         assert_eq!(response.current_item_id, Some(items[2].queue_item_id));
     }
 
     #[tokio::test]
     async fn empty_queue_round_trips_as_nothing_playing() {
-        let db = test_db(&[M1, M2]).await;
+        let db = test_db().await;
         AppQueue::default().save_all(&db).await.unwrap();
         let loaded = AppQueue::load(&db).await.unwrap();
         assert_eq!(loaded.current(), None);
@@ -846,7 +836,7 @@ mod tests {
 
     #[tokio::test]
     async fn unknown_track_ids_are_rejected_without_partial_writes() {
-        let db = test_db(&[M1, M2]).await;
+        let db = test_db().await;
         let mut q = AppQueue::default();
         q.replace(&[1, 2], 0, None);
         q.save_all(&db).await.unwrap();
@@ -855,30 +845,5 @@ mod tests {
         bad.add(&[999]);
         assert!(bad.save_all(&db).await.is_err());
         assert_eq!(tracks(&AppQueue::load(&db).await.unwrap()), vec![1, 2]);
-    }
-
-    #[tokio::test]
-    async fn migration_flips_an_old_reversed_queue() {
-        let db = test_db(&[M1]).await;
-        // old layout: next song = lower position, with the gaps the old code produced.
-        // play order was 3 -> 2 -> 1 and song 2 (position 2) was playing
-        for (track, position) in [(1, 1), (2, 2), (3, 4)] {
-            sqlx::query("INSERT INTO queue_items (track_id, position) VALUES (?, ?)")
-                .bind(track)
-                .bind(position)
-                .execute(&db)
-                .await
-                .unwrap();
-        }
-        sqlx::query("UPDATE queue_state SET current_position = 1 WHERE id = 1")
-            .execute(&db)
-            .await
-            .unwrap();
-
-        sqlx::raw_sql(M2).execute(&db).await.unwrap();
-
-        let q = AppQueue::load(&db).await.unwrap();
-        assert_eq!(tracks(&q), vec![3, 2, 1]);
-        assert_eq!(current_track(&q), Some(2));
     }
 }
