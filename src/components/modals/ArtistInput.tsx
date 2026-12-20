@@ -30,15 +30,13 @@ export default function ArtistInput(props: Props) {
   return (
     <>
       <div
-        class="flex flex-wrap items-center gap-1.5 w-full max-h-28 overflow-y-auto rounded-lg bg-black/20 border px-2.5 py-2 text-sm text-content focus-within:bg-black/40 transition-colors duration-300"
+        class="flex flex-wrap items-center gap-1.5 w-full rounded-lg bg-black/20 border px-2.5 py-2 text-sm text-content focus-within:bg-black/40 transition-colors duration-300"
         style={{ "border-color": "var(--accent-ui)" }}
       >
         <For each={props.artists}>
           {(artist, index) => (
             <span class="flex items-center gap-1 max-w-full rounded-md bg-black/20 pl-2 pr-1 py-1">
-              <span class="truncate" title={artist.name}>
-                {artist.name}
-              </span>
+              <span class="min-w-0 wrap-anywhere">{artist.name}</span>
               <button
                 type="button"
                 onClick={() => props.onRemove(index())}
@@ -69,7 +67,7 @@ export default function ArtistInput(props: Props) {
       <For each={props.artists}>
         {(artist, index) => (
           <Show when={artist.parts.length > 1}>
-            <p class="ml-1 pt-1 text-xs text-secondary break-words">
+            <p class="ml-1 pt-1 text-xs text-secondary wrap-anywhere">
               Is "{artist.name}" {artist.parts.length} artists?{" "}
               <button
                 type="button"
