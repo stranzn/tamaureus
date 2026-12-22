@@ -1,6 +1,6 @@
 import { A, useLocation } from "@solidjs/router";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
-import { LibraryBig, Headphones, Settings, Download, PinOff } from "lucide-solid";
+import { Books, Headphones, GearSix, DownloadSimple, PushPinSlash } from "./icons";
 import { Tooltip } from "@kobalte/core/tooltip";
 import ContextMenu from "./context-menu";
 import PlaylistCover from "./playlist/PlaylistCover";
@@ -8,10 +8,10 @@ import { loadPlaylists, pinnedPlaylists, setPlaylistPinned } from "../store/play
 import type { Playlist } from "../types/library";
 
 const links = [
-  { href: "/", label: "Library", icon: LibraryBig },
+  { href: "/", label: "Library", icon: Books },
   { href: "/listen", label: "Listen", icon: Headphones },
-  { href: "/download", label: "Download", icon: Download },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/download", label: "Download", icon: DownloadSimple },
+  { href: "/settings", label: "Settings", icon: GearSix },
 ];
 
 // Menu items stick out to the right like tabs: a little on hover, further when selected, and
@@ -150,7 +150,7 @@ export default function Sidebar() {
         actions={[
           {
             label: "Unpin",
-            icon: PinOff,
+            icon: PushPinSlash,
             onClick: () => setPlaylistPinned(contextMenu()!.playlist.id, false),
           },
         ]}

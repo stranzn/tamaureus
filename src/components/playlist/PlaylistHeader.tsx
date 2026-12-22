@@ -1,5 +1,14 @@
 import { Show } from "solid-js";
-import { ArrowLeft, Camera, Pencil, Check, Play, Shuffle, Pin, PinOff } from "lucide-solid";
+import {
+  ArrowLeft,
+  Camera,
+  PencilSimple,
+  Check,
+  PlayFill,
+  Shuffle,
+  PushPin,
+  PushPinSlash,
+} from "../icons";
 import PlaylistCover from "./PlaylistCover";
 
 interface Props {
@@ -51,8 +60,8 @@ export default function PlaylistHeader(props: Props) {
                 border border-line hover:border-line-strong
                 transition-all"
             >
-              <Show when={props.isPinned} fallback={<Pin size={13} />}>
-                <PinOff size={13} />
+              <Show when={props.isPinned} fallback={<PushPin size={13} />}>
+                <PushPinSlash size={13} />
               </Show>
               {props.isPinned ? "Unpin" : "Pin"}
             </button>
@@ -63,7 +72,7 @@ export default function PlaylistHeader(props: Props) {
                 border border-line hover:border-line-strong
                 transition-all"
             >
-              <Pencil size={13} />
+              <PencilSimple size={13} />
               Edit
             </button>
           </Show>
@@ -159,7 +168,7 @@ export default function PlaylistHeader(props: Props) {
                 value={props.name}
                 onInput={(e) => props.onNameChange(e.currentTarget.value)}
               />
-              <Pencil size={15} class="text-ink-muted shrink-0" />
+              <PencilSimple size={15} class="text-ink-muted shrink-0" />
             </div>
           </Show>
 
@@ -181,7 +190,7 @@ export default function PlaylistHeader(props: Props) {
                 onInput={(e) => props.onDescriptionChange(e.currentTarget.value)}
                 placeholder="Add a description…"
               />
-              <Pencil size={13} class="text-ink-muted shrink-0 mt-1" />
+              <PencilSimple size={13} class="text-ink-muted shrink-0 mt-1" />
             </div>
           </Show>
 
@@ -194,7 +203,7 @@ export default function PlaylistHeader(props: Props) {
                   bg-accent text-on-accent font-semibold text-sm
                   hover:bg-accent-hover active:scale-95 transition-all"
               >
-                <Play size={16} fill="currentColor" />
+                <PlayFill size={16} />
                 Play
               </button>
 

@@ -1,5 +1,14 @@
 import { Show } from "solid-js";
-import { Search, Plus, LayoutGrid, List, ListStart, ListPlus, Pin, PinOff } from "lucide-solid";
+import {
+  MagnifyingGlass,
+  Plus,
+  SquaresFour,
+  ListBullets,
+  Queue,
+  ListPlus,
+  PushPin,
+  PushPinSlash,
+} from "../components/icons";
 import ContextMenu from "../components/context-menu";
 import PlaylistGrid from "../components/library/PlaylistGrid";
 import AlbumGrid from "../components/library/AlbumGrid";
@@ -27,8 +36,8 @@ export default function Library() {
     const playlist = playlistContextMenu().playlist;
     if (!playlist) return [];
     return playlist.pin_position === null
-      ? [{ label: "Pin to sidebar", icon: Pin, onClick: () => setPlaylistPinned(playlist.id, true) }]
-      : [{ label: "Unpin", icon: PinOff, onClick: () => setPlaylistPinned(playlist.id, false) }];
+      ? [{ label: "Pin to sidebar", icon: PushPin, onClick: () => setPlaylistPinned(playlist.id, true) }]
+      : [{ label: "Unpin", icon: PushPinSlash, onClick: () => setPlaylistPinned(playlist.id, false) }];
   };
 
   // Segmented control button class — active state lifts to card bg, inactive is muted
@@ -47,7 +56,7 @@ export default function Library() {
 
       {/* Search Bar */}
       <div class="relative mt-5">
-        <Search
+        <MagnifyingGlass
           size={14}
           class="absolute left-3 top-1/2 -translate-y-1/2
             text-ink-muted pointer-events-none"
@@ -107,10 +116,10 @@ export default function Library() {
           {/* View mode toggle — scoped to songs only, playlists are always grid */}
           <div class="flex items-center bg-raised rounded-md p-0.5 gap-0.5">
             <button onClick={() => setViewMode("grid")} title="Grid view" class={toggleBtnClass("grid")}>
-              <LayoutGrid size={11} />
+              <SquaresFour size={11} />
             </button>
             <button onClick={() => setViewMode("list")} title="List view" class={toggleBtnClass("list")}>
-              <List size={11} />
+              <ListBullets size={11} />
             </button>
           </div>
 
@@ -162,7 +171,7 @@ export default function Library() {
         y={contextMenu().y}
         title={contextMenu().track?.title}
         actions={[
-          { label: "Play next", icon: ListStart, onClick: playTrackNext },
+          { label: "Play next", icon: Queue, onClick: playTrackNext },
           { label: "Add to queue", icon: ListPlus, onClick: addTrackToQueue },
         ]}
         onClose={() => setContextMenu({ ...contextMenu(), show: false })}

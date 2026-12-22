@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { Play, Pause } from "lucide-solid";
+import { PlayFill, PauseFill } from "../icons";
 import type { Track } from "../../types/library";
 
 interface Props {
@@ -42,8 +42,8 @@ export default function TrackGrid(props: Props) {
                   : "bg-overlay opacity-0 group-hover:opacity-100"
               }`}>
                 {props.currentPath() === track.file_path && props.isPlaying()
-                  ? <Pause size={20} fill="currentColor" class="text-on-overlay" />
-                  : <Play size={20} fill="currentColor" class="text-on-overlay ml-0.5" />
+                  ? <PauseFill size={20} class="text-on-overlay" />
+                  : <PlayFill size={20} class="text-on-overlay" />
                 }
               </div>
             </div>

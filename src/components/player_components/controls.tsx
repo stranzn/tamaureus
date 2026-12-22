@@ -1,5 +1,13 @@
 import { Component, createSignal, createEffect, Show } from 'solid-js';
-import { Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Repeat1 } from 'lucide-solid';
+import {
+  PlayFill,
+  PauseFill,
+  SkipBackFill,
+  SkipForwardFill,
+  Shuffle,
+  Repeat,
+  RepeatOnce,
+} from "../icons";
 import { Slider } from '@kobalte/core';
 
 interface ControlsProps {
@@ -59,7 +67,7 @@ const Controls: Component<ControlsProps> = (props) => {
           class="text-ink-muted hover:text-ink transition-colors"
           aria-label="Previous"
         >
-          <SkipBack size={20} fill="currentColor" />
+          <SkipBackFill size={20} />
         </button>
 
         <button
@@ -67,7 +75,7 @@ const Controls: Component<ControlsProps> = (props) => {
           class="flex items-center justify-center w-8 h-8 rounded-full bg-playing text-on-playing hover:scale-105 transition-transform"
           aria-label={props.isPlaying ? 'Pause' : 'Play'}
         >
-          {props.isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" class="ml-0.5" />}
+          {props.isPlaying ? <PauseFill size={18} /> : <PlayFill size={18} />}
         </button>
 
         <button 
@@ -75,7 +83,7 @@ const Controls: Component<ControlsProps> = (props) => {
           class="text-ink-muted hover:text-ink transition-colors"
           aria-label="Next"
         >
-          <SkipForward size={20} fill="currentColor" />
+          <SkipForwardFill size={20} />
         </button>
 
         <button
@@ -89,7 +97,7 @@ const Controls: Component<ControlsProps> = (props) => {
           title={`Repeat: ${props.repeat === 'one' ? 'this song' : props.repeat === 'all' ? 'queue' : 'off'}`}
         >
           <Show when={props.repeat === 'one'} fallback={<Repeat size={16} />}>
-            <Repeat1 size={16} />
+            <RepeatOnce size={16} />
           </Show>
         </button>
       </div>

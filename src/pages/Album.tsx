@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMemo, createResource, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, Play, Shuffle } from "lucide-solid";
+import { ArrowLeft, PlayFill, Shuffle } from "../components/icons";
 import AlbumCover from "../components/album/AlbumCover";
 import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
 import { playerStore } from "../store/playerStore";
@@ -102,7 +102,7 @@ export default function Album() {
                       bg-accent text-on-accent font-semibold text-sm
                       hover:bg-accent-hover active:scale-95 transition-all"
                   >
-                    <Play size={16} fill="currentColor" />
+                    <PlayFill size={16} />
                     Play
                   </button>
                   <button

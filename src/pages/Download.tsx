@@ -1,13 +1,13 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import {
-  ChevronDown,
-  CircleAlert,
-  CircleCheck,
-  LoaderCircle,
-  Pencil,
-  RotateCcw,
+  CaretDown,
+  WarningCircle,
+  CheckCircle,
+  CircleNotch,
+  PencilSimple,
+  ArrowCounterClockwise,
   X,
-} from "lucide-solid";
+} from "../components/icons";
 import {
   ytdlpStore,
   type DownloadJob,
@@ -183,7 +183,7 @@ function SetupPanel() {
           onClick={() => setExpanded(!expanded())}
         >
           Components
-          <ChevronDown
+          <CaretDown
             size={12}
             class={`transition-transform ${showDetails() ? "rotate-180" : ""}`}
           />
@@ -250,13 +250,13 @@ function JobRow(props: { job: DownloadJob; onReview: (id: string) => void }) {
     <li class="rounded-lg bg-field border border-line px-4 py-3 space-y-2">
       <div class="flex items-center gap-3">
         <Show when={job().status === "downloading" || job().status === "queued"}>
-          <LoaderCircle size={16} class="shrink-0 text-ink-muted animate-spin" />
+          <CircleNotch size={16} class="shrink-0 text-ink-muted animate-spin" />
         </Show>
         <Show when={job().status === "done"}>
-          <CircleCheck size={16} class="shrink-0 text-success" />
+          <CheckCircle size={16} class="shrink-0 text-success" />
         </Show>
         <Show when={job().status === "error"}>
-          <CircleAlert size={16} class="shrink-0 text-danger" />
+          <WarningCircle size={16} class="shrink-0 text-danger" />
         </Show>
 
         <div class="min-w-0 flex-1">
@@ -272,7 +272,7 @@ function JobRow(props: { job: DownloadJob; onReview: (id: string) => void }) {
         <div class="flex items-center gap-1 shrink-0">
           <Show when={job().status === "ready"}>
             <button class={iconButton} title="Review and add" onClick={() => props.onReview(job().id)}>
-              <Pencil size={14} />
+              <PencilSimple size={14} />
             </button>
           </Show>
           <Show when={job().status === "error" || job().status === "cancelled"}>
@@ -282,7 +282,7 @@ function JobRow(props: { job: DownloadJob; onReview: (id: string) => void }) {
               disabled={!ytdlpStore.isReady()}
               onClick={() => ytdlpStore.retry(job().id)}
             >
-              <RotateCcw size={14} />
+              <ArrowCounterClockwise size={14} />
             </button>
           </Show>
           <Show when={job().status === "downloading" || job().status === "queued"}>

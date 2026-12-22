@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { Play } from "lucide-solid";
+import { PlayFill } from "../icons";
 import PlaylistCover from "../playlist/PlaylistCover";
 import type { Playlist } from "../../types/library";
 
@@ -26,7 +26,7 @@ export default function PlaylistGrid(props: Props) {
                 class="w-full h-full transition-transform duration-300 group-hover:scale-105"
               />
               <div class="absolute inset-0 bg-overlay flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-                <Play size={20} fill="currentColor" class="text-on-overlay ml-0.5" />
+                <PlayFill size={20} class="text-on-overlay" />
               </div>
             </div>
             <div class="mt-2 w-full">

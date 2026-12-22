@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from "solid-js";
-import { GripVertical, ListX, Repeat, Repeat1, Shuffle } from "lucide-solid";
+import { DotsSixVertical, Broom, Repeat, RepeatOnce, Shuffle, X } from "./icons";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 
 function formatDuration(ms: number) {
@@ -76,7 +76,7 @@ export default function QueueSidebar() {
               title={`Repeat: ${repeatMode() === "one" ? "this song" : repeatMode() === "all" ? "queue" : "off"}`}
             >
               <Show when={repeatMode() === "one"} fallback={<Repeat size={16} />}>
-                <Repeat1 size={16} />
+                <RepeatOnce size={16} />
               </Show>
             </button>
             <button
@@ -86,14 +86,14 @@ export default function QueueSidebar() {
               aria-label="Clear queue"
               title="Clear queue (keeps the song that's playing)"
             >
-              <ListX size={16} />
+              <Broom size={16} />
             </button>
             <button
               class={`${headerButton} ${inactive}`}
               onClick={() => setIsOpen(false)}
               aria-label="Close queue"
             >
-              ✕
+              <X size={16} />
             </button>
           </div>
         </div>
@@ -232,7 +232,7 @@ function TrackRow(props: {
       onClick={props.onClick}
     >
       <Show when={props.draggable}>
-        <GripVertical
+        <DotsSixVertical
           size={14}
           class="-ml-1 shrink-0 text-ink-muted opacity-0 group-hover/row:opacity-100 cursor-grab"
         />
@@ -267,7 +267,7 @@ function TrackRow(props: {
           }}
           aria-label="Remove from queue"
         >
-          ✕
+          <X size={14} />
         </button>
       </Show>
     </div>

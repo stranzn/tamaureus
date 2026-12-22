@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { Music2 } from "lucide-solid";
+import { MusicNote } from "../icons";
 
 interface Thumb {
   base64: string;
@@ -42,7 +42,7 @@ export default function PlaylistCover(props: Props) {
                 />
               ) : (
                 <div class="w-full h-full flex items-center justify-center bg-art border border-line">
-                  <Music2 size={16} class="text-ink-muted" />
+                  <MusicNote size={16} class="text-ink-muted" />
                 </div>
               )}
             </div>
