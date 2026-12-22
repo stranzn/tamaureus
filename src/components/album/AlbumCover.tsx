@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import { Disc3 } from "lucide-solid";
+import { VinylRecord } from "../icons";
 import type { Album } from "../../types/library";
 
 // one cover (the first song's), unlike the four-tile collage of a playlist
@@ -10,7 +10,7 @@ export default function AlbumCover(props: { album: Album; class?: string }) {
         when={props.album.thumbnail_base64}
         fallback={
           <div class="w-full h-full flex items-center justify-center bg-art">
-            <Disc3 size={32} class="text-ink-muted" />
+            <VinylRecord size={32} class="text-ink-muted" />
           </div>
         }
       >

@@ -2,7 +2,7 @@ import { playerStore } from '../store/playerStore';
 import SongInfo from './player_components/song-info';
 import Controls from './player_components/controls';
 import Volume from './player_components/volume';
-import { Logs } from "lucide-solid";
+import { Playlist } from "./icons";
 
 import { queueStore } from '../store/queueStore';
 
@@ -62,7 +62,7 @@ export default function Player() {
             onClick={() => queueStore.setIsOpen(!queueStore.isOpen())}
             aria-label="Toggle queue"
           >
-            <Logs size={18} />
+            <Playlist size={18} />
           </button>
           <Volume 
             volume={volume()}

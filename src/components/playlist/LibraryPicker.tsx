@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { Search, Plus } from "lucide-solid";
+import { MagnifyingGlass, Plus } from "../icons";
 import ThumbCell from "./ThumbCell";
 
 interface Props {
@@ -24,7 +24,7 @@ export default function LibraryPicker(props: Props) {
           value={props.searchQuery}
           onInput={(e) => props.onSearchChange(e.currentTarget.value)}
         />
-        <Search
+        <MagnifyingGlass
           size={13}
           class="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
         />

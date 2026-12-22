@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { GripVertical, X, Music2, Play, Pause } from "lucide-solid";
+import { DotsSixVertical, X, MusicNote, PlayFill, PauseFill } from "../icons";
 import ThumbCell from "./ThumbCell";
 
 interface Props {
@@ -28,7 +28,7 @@ export default function PlaylistTrackList(props: Props) {
         when={props.tracks.length > 0}
         fallback={
           <div class="flex-1 flex flex-col items-center justify-center text-center">
-            <Music2 size={34} class="text-line-strong mb-3" />
+            <MusicNote size={34} class="text-line-strong mb-3" />
             <p class="text-sm text-ink-muted">No songs yet</p>
             <Show when={props.isEditing}>
               <p class="text-xs text-ink-muted mt-1">Add from your library →</p>
@@ -63,7 +63,7 @@ export default function PlaylistTrackList(props: Props) {
                 >
                   {/* Drag handle — edit mode only */}
                   <Show when={props.isEditing}>
-                    <GripVertical
+                    <DotsSixVertical
                       size={14}
                       class="text-line-strong group-hover:text-ink-muted transition-colors shrink-0"
                     />
@@ -86,9 +86,9 @@ export default function PlaylistTrackList(props: Props) {
                       }`}>
                         <Show
                           when={isThisPlaying()}
-                          fallback={<Play size={11} fill="currentColor" class="text-playing" />}
+                          fallback={<PlayFill size={11} class="text-playing" />}
                         >
-                          <Pause size={11} fill="currentColor" class="text-playing" />
+                          <PauseFill size={11} class="text-playing" />
                         </Show>
                       </span>
                     </Show>

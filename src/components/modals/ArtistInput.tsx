@@ -1,6 +1,6 @@
 import { createResource, For, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { X } from "lucide-solid";
+import { X } from "../icons";
 import type { ArtistCredit } from "../../types/library";
 
 interface Props {

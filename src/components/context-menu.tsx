@@ -1,6 +1,6 @@
 import { createEffect, For, onCleanup, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { Trash } from "lucide-solid";
+import { Trash } from "./icons";
 
 export interface ContextMenuAction {
   label: string;

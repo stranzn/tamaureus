@@ -13,6 +13,7 @@
   "license": "MIT",
   "dependencies": {
     "@kobalte/core": "^0.13.11",
+    "@phosphor-icons/core": "^2.1.1",
     "@solidjs/router": "^0.15.3",
     "@tailwindcss/vite": "^4.1.12",
     "@tauri-apps/api": "^2",
@@ -20,7 +21,6 @@
     "@tauri-apps/plugin-opener": "^2",
     "add": "^2.0.6",
     "colorthief": "^2.6.0",
-    "lucide-solid": "^0.541.0",
     "solid-js": "^1.9.3"
   },
   "devDependencies": {
