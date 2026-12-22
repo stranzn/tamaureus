@@ -35,6 +35,7 @@ export interface Playlist {
   id: number;
   name: string;
   track_count: number;
+  pin_position: number | null; // place in the sidebar, null = not pinned
   cover_path: string | null;
   cover_url: string | null;
   thumb1_base64: string | null;

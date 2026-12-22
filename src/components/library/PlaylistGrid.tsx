@@ -18,22 +18,22 @@ export default function PlaylistGrid(props: Props) {
             <div
               onClick={() => props.onNavigate(playlist.id)}
               onContextMenu={(e) => props.onContextMenu(e, playlist)}
-              class="w-32 h-32 rounded-xl bg-[var(--color-secondary)] overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200"
+              class="w-32 h-32 rounded-xl bg-art overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200"
             >
               <PlaylistCover
                 coverUrl={playlist.cover_url ?? null}
                 thumbnails={playlist.thumbnails}
                 class="w-full h-full transition-transform duration-300 group-hover:scale-105"
               />
-              <div class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-                <Play size={20} fill="white" class="text-white ml-0.5" />
+              <div class="absolute inset-0 bg-overlay flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
+                <Play size={20} fill="currentColor" class="text-on-overlay ml-0.5" />
               </div>
             </div>
             <div class="mt-2 w-full">
-              <h3 class="font-medium truncate text-sm text-[var(--color-content)]">
+              <h3 class="font-medium truncate text-sm text-ink">
                 {playlist.name}
               </h3>
-              <p class="text-xs text-gray-400 truncate mt-0.5">
+              <p class="text-xs text-ink-muted truncate mt-0.5">
                 {playlist.track_count} {playlist.track_count === 1 ? "song" : "songs"}
               </p>
             </div>

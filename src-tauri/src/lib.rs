@@ -98,6 +98,7 @@ pub fn run() {
             db::save_playlist,
             db::update_playlist,
             db::delete_playlist,
+            db::set_playlist_pinned,
             // queue functions
             playback_queue::commands::queue_get,
             playback_queue::commands::queue_play,

@@ -119,6 +119,7 @@ pub struct PlaylistPreview {
     pub name: String,
     pub description: Option<String>,
     pub cover_path: Option<String>,
+    pub pin_position: Option<i64>, // place in the sidebar, None = not pinned
     pub track_count: i64,
     pub thumb1_base64: Option<Image>,
     pub thumb1_mime: Option<String>,

@@ -76,10 +76,10 @@ export default function ThemeToggle() {
           class="
             appearance-none cursor-pointer w-full
             p-2 pr-10 rounded-md 
-            bg-[var(--color-secondary)] 
-            text-[var(--color-content)] 
-            border border-[var(--color-muted)]
-            focus:ring-2 focus:ring-[var(--color-accent)] focus:outline-none
+            bg-field 
+            text-ink 
+            border border-line-strong hover:border-ink-muted
+            focus:ring-2 focus:ring-accent focus:outline-none
             transition-colors duration-300
           "
         >
@@ -89,7 +89,7 @@ export default function ThemeToggle() {
         </select>
         
         {/* 3. The Icon: Stays pinned to the right edge of the Select */}
-        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-[var(--color-content)]">
+        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-ink">
           <svg class="h-4 w-4 fill-current opacity-70" viewBox="0 0 20 20">
             <path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" />
           </svg>

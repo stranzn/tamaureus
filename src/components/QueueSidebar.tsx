@@ -13,8 +13,8 @@ function formatDuration(ms: number) {
 }
 
 const headerButton = "p-1.5 rounded-md transition-colors";
-const inactive = "text-[var(--color-secondary)] hover:text-[var(--color-primary)]";
-const active = "text-[var(--color-tertiary)]";
+const inactive = "text-ink-muted hover:text-ink";
+const active = "text-accent";
 
 export default function QueueSidebar() {
   const {
@@ -56,10 +56,10 @@ export default function QueueSidebar() {
 
   return (
     <Show when={isOpen()}>
-      <div class="flex flex-col h-full w-[360px] shrink-0 border-l border-[var(--color-muted)] overflow-hidden bg-[var(--color-surface)]">
+      <div class="flex flex-col h-full w-[360px] shrink-0 border-l border-line overflow-hidden bg-canvas">
         {/* Header */}
-        <div class="flex items-center justify-between px-4 py-3 border-b border-[var(--color-muted)] shrink-0">
-          <h2 class="text-sm font-semibold tracking-wide text-[var(--color-primary)]">Queue</h2>
+        <div class="flex items-center justify-between px-4 py-3 border-b border-line shrink-0">
+          <h2 class="text-sm font-semibold tracking-wide text-ink">Queue</h2>
           <div class="flex items-center gap-1">
             <button
               class={`${headerButton} ${shuffleEnabled() ? active : inactive}`}
@@ -102,7 +102,7 @@ export default function QueueSidebar() {
           {/* Now playing */}
           <Show when={currentTrack()}>
             <div class="mb-4">
-              <p class="text-xs font-medium text-[var(--color-secondary)] uppercase tracking-wide px-2 mb-2">
+              <p class="text-xs font-medium text-ink-muted uppercase tracking-wide px-2 mb-2">
                 Now playing
               </p>
               <TrackRow track={currentTrack()!} active />
@@ -112,10 +112,10 @@ export default function QueueSidebar() {
           {/* Up next, in play order */}
           <Show when={upcoming().length > 0}>
             <div class="flex items-baseline justify-between px-2 mb-2">
-              <p class="text-xs font-medium text-[var(--color-secondary)] uppercase tracking-wide">
+              <p class="text-xs font-medium text-ink-muted uppercase tracking-wide">
                 Next up
               </p>
-              <p class="text-[11px] text-[var(--color-secondary)]">
+              <p class="text-[11px] text-ink-muted">
                 {upcoming().length} {upcoming().length === 1 ? "song" : "songs"} ·{" "}
                 {formatDuration(upcomingDuration())}
               </p>
@@ -143,7 +143,7 @@ export default function QueueSidebar() {
                       onDragEnd={endDrag}
                       class="rounded-md"
                       classList={{
-                        "outline outline-1 outline-[var(--color-accent)]":
+                        "outline outline-1 outline-accent":
                           dragOver() === position() && dragFrom() !== position(),
                         "opacity-40": dragFrom() === position(),
                       }}
@@ -162,7 +162,7 @@ export default function QueueSidebar() {
           </Show>
 
           <Show when={currentTrack() && upcoming().length === 0}>
-            <p class="text-xs text-[var(--color-secondary)] px-2 py-4">
+            <p class="text-xs text-ink-muted px-2 py-4">
               {repeatMode() === "all"
                 ? "End of queue: starts over from the top."
                 : "Nothing after this song."}
@@ -172,8 +172,8 @@ export default function QueueSidebar() {
           {/* Empty state */}
           <Show when={items().length === 0}>
             <div class="flex flex-col items-center justify-center text-center py-16 px-6 gap-1">
-              <p class="text-sm text-[var(--color-secondary)]">Queue is empty</p>
-              <p class="text-xs text-[var(--color-secondary)]">
+              <p class="text-sm text-ink-muted">Queue is empty</p>
+              <p class="text-xs text-ink-muted">
                 Play a song, or right-click one and choose "Add to queue".
               </p>
             </div>
@@ -182,7 +182,7 @@ export default function QueueSidebar() {
           {/* History, most recent first */}
           <Show when={history().length > 0}>
             <details class="mt-4 group">
-              <summary class="text-xs font-medium text-[var(--color-secondary)] uppercase tracking-wide px-2 mb-2 cursor-pointer select-none list-none">
+              <summary class="text-xs font-medium text-ink-muted uppercase tracking-wide px-2 mb-2 cursor-pointer select-none list-none">
                 Previously played ({history().length})
               </summary>
               <div class="flex flex-col mt-1">
@@ -223,9 +223,10 @@ function TrackRow(props: {
 
   return (
     <div
-      class="group/row flex items-center gap-3 px-2 py-2 rounded-md transition-colors hover:bg-[var(--color-muted)]"
+      class="group/row flex items-center gap-3 px-2 py-2 rounded-md transition-colors "
       classList={{
-        "bg-[var(--color-card)]": props.active,
+        "bg-playing-soft": props.active,
+        "hover:bg-raised": !props.active,
         "cursor-pointer": !!props.onClick,
       }}
       onClick={props.onClick}
@@ -233,7 +234,7 @@ function TrackRow(props: {
       <Show when={props.draggable}>
         <GripVertical
           size={14}
-          class="-ml-1 shrink-0 text-[var(--color-secondary)] opacity-0 group-hover/row:opacity-100 cursor-grab"
+          class="-ml-1 shrink-0 text-ink-muted opacity-0 group-hover/row:opacity-100 cursor-grab"
         />
       </Show>
       <img
@@ -244,25 +245,22 @@ function TrackRow(props: {
       <div class="flex-1 min-w-0">
         <p
           class="text-sm truncate"
-          classList={{ "font-medium": props.active }}
-          style={{
-            color: props.active
-              ? "var(--color-tertiary)"
-              : props.dimmed
-                ? "var(--color-secondary)"
-                : "var(--color-content)",
+          classList={{
+            "font-medium text-playing": props.active,
+            "text-ink-muted": !props.active && props.dimmed,
+            "text-ink": !props.active && !props.dimmed,
           }}
         >
           {props.track.title}
         </p>
-        <p class="text-xs text-[var(--color-secondary)] truncate">{props.track.artist_name}</p>
+        <p class="text-xs text-ink-muted truncate">{props.track.artist_name}</p>
       </div>
-      <span class="text-xs text-[var(--color-secondary)] shrink-0">
+      <span class="text-xs text-ink-muted shrink-0">
         {formatDuration(props.track.duration_ms)}
       </span>
       <Show when={props.onRemove}>
         <button
-          class="opacity-0 group-hover/row:opacity-100 text-[var(--color-secondary)] hover:text-[var(--color-primary)] transition-opacity shrink-0 p-1"
+          class="opacity-0 group-hover/row:opacity-100 text-ink-muted hover:text-ink transition-opacity shrink-0 p-1"
           onClick={(e) => {
             e.stopPropagation();
             props.onRemove?.();

@@ -8,9 +8,20 @@ import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
 import LibraryPicker from "../components/playlist/LibraryPicker";
 
 import { queueStore } from "../store/queueStore";
+import { loadPlaylists, pinnedPlaylists, setPlaylistPinned } from "../store/playlistStore";
 
+// The menu can jump straight from one playlist to another, which only changes the id in
+// the URL. keyed rebuilds the page for each id, so nothing carries over between playlists
 export default function Playlist() {
   const params = useParams<{ id: string }>();
+  return (
+    <Show when={params.id} keyed>
+      {(id) => <PlaylistView id={Number(id)} />}
+    </Show>
+  );
+}
+
+function PlaylistView(props: { id: number }) {
   const navigate = useNavigate();
   const { currentPath, isPlaying, pauseAudio, resumeAudio } =
     playerStore;
@@ -62,6 +73,8 @@ export default function Playlist() {
       .slice(0, 4),
   );
 
+  const isPinned = () => pinnedPlaylists().some((p) => p.id === props.id);
+
   const totalDuration = createMemo(() => {
     const ms = activeTracks().reduce((sum, t) => sum + (t.duration_ms ?? 0), 0);
     const mins = Math.floor(ms / 60000);
@@ -85,8 +98,8 @@ export default function Playlist() {
       // Always load the full library in parallel
       const [libraryData, playlist, tracks] = await Promise.all([
         invoke<any[]>("get_tracks_with_names"),
-        invoke<any>("get_playlist", { id: Number(params.id) }),
-        invoke<any[]>("get_playlist_tracks", { playlistId: Number(params.id) }),
+        invoke<any>("get_playlist", { id: props.id }),
+        invoke<any[]>("get_playlist_tracks", { playlistId: props.id }),
       ]);
 
       setLibraryTracks(libraryData);
@@ -184,12 +197,14 @@ export default function Playlist() {
     setIsSaving(true);
     try {
       await invoke("update_playlist", {
-        id: Number(params.id), // ← was playlistId()
+        id: props.id,
         name: draftName(),
         description: draftDescription() || null,
         coverPath: draftCoverPath() || null,
         trackIds: draftTracks().map((t) => t.id),
       });
+
+      loadPlaylists();
 
       // Commit drafts → real state
       setPlaylistName(draftName());
@@ -324,7 +339,7 @@ export default function Playlist() {
     <Show
       when={!isLoading()}
       fallback={
-        <div class="h-full flex items-center justify-center text-gray-500 text-sm">
+        <div class="h-full flex items-center justify-center text-ink-muted text-sm">
           Loading…
         </div>
       }
@@ -338,9 +353,11 @@ export default function Playlist() {
           trackCount={activeTracks().length}
           totalDuration={totalDuration()}
           isEditing={isEditing()}
+          isPinned={isPinned()}
           isSaving={isSaving()}
           saveSuccess={saveSuccess()}
           onBack={() => navigate("/")}
+          onTogglePin={() => setPlaylistPinned(props.id, !isPinned())}
           onEdit={handleEdit}
           onSave={handleSave}
           onCancel={handleCancel}
@@ -352,7 +369,7 @@ export default function Playlist() {
           onCoverRemove={handleCoverRemove}
         />
 
-        <div class="h-px bg-white/5 mx-6 shrink-0" />
+        <div class="h-px bg-line mx-6 shrink-0" />
 
         <Show
           when={isEditing()}
@@ -376,7 +393,7 @@ export default function Playlist() {
               onDragOver={handleDragOver}
               onDrop={handleDrop}
             />
-            <div class="w-px bg-white/5 my-4 shrink-0" />
+            <div class="w-px bg-line my-4 shrink-0" />
             <LibraryPicker
               tracks={filteredLibrary()}
               searchQuery={searchQuery()}

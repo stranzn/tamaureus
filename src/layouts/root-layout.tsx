@@ -24,7 +24,7 @@ const RootLayout: ParentComponent = (props) => {
                 </Show>
                 
                 <main 
-                    class="flex-1 bg-[var(--color-background)] text-[var(--color-content)] transition-colors duration-300 overflow-y-auto"
+                    class="flex-1 bg-canvas text-ink transition-colors duration-300 overflow-y-auto"
                     classList={{
                         "pl-6 pt-6": !isSetup(),
                         "flex items-center justify-center": isSetup() // Center the setup content

@@ -41,8 +41,8 @@ export default function PlaylistCover(props: Props) {
                   class="w-full h-full object-cover"
                 />
               ) : (
-                <div class="w-full h-full flex items-center justify-center bg-gray-800 border border-gray-900/50">
-                  <Music2 size={16} class="text-gray-700" />
+                <div class="w-full h-full flex items-center justify-center bg-art border border-line">
+                  <Music2 size={16} class="text-ink-muted" />
                 </div>
               )}
             </div>

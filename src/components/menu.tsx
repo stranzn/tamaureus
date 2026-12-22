@@ -1,68 +1,161 @@
 import { A, useLocation } from "@solidjs/router";
-import { createSignal } from "solid-js";
-import { LibraryBig, Headphones, Settings, ChevronLeft, ChevronRight, Download } from "lucide-solid";
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
+import { LibraryBig, Headphones, Settings, Download, PinOff } from "lucide-solid";
+import { Tooltip } from "@kobalte/core/tooltip";
+import ContextMenu from "./context-menu";
+import PlaylistCover from "./playlist/PlaylistCover";
+import { loadPlaylists, pinnedPlaylists, setPlaylistPinned } from "../store/playlistStore";
+import type { Playlist } from "../types/library";
+
+const links = [
+  { href: "/", label: "Library", icon: LibraryBig },
+  { href: "/listen", label: "Listen", icon: Headphones },
+  { href: "/download", label: "Download", icon: Download },
+  { href: "/settings", label: "Settings", icon: Settings },
+];
+
+// Menu items stick out to the right like tabs: a little on hover, further when selected, and
+// end up past the menu's edge (w-29). At rest their right side sits 8px inside that edge.
+// Goes on an element inside a "group" link. Colours follow "selected" right away, "out" slides
+const tileClass = (selected: boolean, out: boolean) =>
+  `border transition-[translate] duration-200 ease-out motion-reduce:transition-none
+    group-focus-visible:outline-2 group-focus-visible:-outline-offset-4
+    group-focus-visible:outline-accent
+    ${out ? "translate-x-7" : "translate-x-0 group-hover:translate-x-3.5"}
+    ${
+      selected
+        ? "bg-accent-soft border-accent"
+        : `bg-canvas group-hover:bg-raised
+           border-line group-hover:border-line-strong`
+    }`;
 
 export default function Sidebar() {
-  const [collapsed, setCollapsed] = createSignal(false);
   const location = useLocation();
 
-  const links = [
-    { href: "/", label: "Library", icon: LibraryBig },
-    { href: "/listen", label: "Listen", icon: Headphones },
-    { href: "/download", label: "Download", icon: Download },
-    { href: "/settings", label: "Settings", icon: Settings },
-  ];
+  // Opening a page for the first time can freeze the window for longer than the slide takes,
+  // which would skip it entirely. A timer can't fire during a freeze, so waiting a moment
+  // makes the slide start after it. Without a freeze, the wait is too short to notice
+  const [slidOutPath, setSlidOutPath] = createSignal(location.pathname);
+  createEffect(
+    on(
+      () => location.pathname,
+      (path) => {
+        const timer = setTimeout(() => setSlidOutPath(path), 50);
+        onCleanup(() => clearTimeout(timer));
+      },
+      { defer: true },
+    ),
+  );
+
+  const [contextMenu, setContextMenu] = createSignal<{ x: number; y: number; playlist: Playlist }>();
+
+  onMount(loadPlaylists);
 
   return (
+    // z-10 keeps the slid-out tiles above the page
     <aside
-      class={`h-full bg-[var(--color-surface)] border-r border-[var(--color-muted)]/40
-        transition-[width] duration-200 ease-in-out overflow-hidden flex flex-col
-        ${collapsed() ? "w-14" : "w-56"}`}
+      class="relative z-10 h-full w-29 shrink-0 flex flex-col
+        bg-canvas border-r border-line"
     >
-      {/* Header: identity on the left, toggle on the right */}
-      <div class={`flex items-center px-3 py-3 shrink-0
-        ${collapsed() ? "justify-center" : "justify-between"}`}
-      >
-        {!collapsed() && (
-          <div class="flex items-center gap-2">
-            {/* <Disc3 size={16} class="text-[var(--color-tertiary)]" /> */}
-            <span class="text-sm font-semibold text-[var(--color-content)] whitespace-nowrap">
-              Menu
-            </span>
-          </div>
-        )}
-        <button
-          onClick={() => setCollapsed(!collapsed())}
-          class="p-1.5 rounded-lg shrink-0 text-[var(--color-content)]/40
-            hover:text-[var(--color-content)]/70 hover:bg-[var(--color-muted)]/50
-            transition-colors"
-        >
-          {collapsed() ? <ChevronRight size={16} /> : <ChevronLeft size={16} />}
-        </button>
-      </div>
-
-      {/* Navigation */}
-      <nav class="flex-1 flex flex-col gap-0.5 px-2 pt-1">
-        {links.map(({ href, label, icon: Icon }) => (
-          <A
-            href={href}
-            class={`flex items-center gap-3 py-2.5 rounded-lg text-sm transition-colors duration-150
-              ${collapsed() ? "justify-center px-0" : "px-3"}
-              ${location.pathname === href
-                ? "bg-[var(--color-tertiary)]/10 text-[var(--color-tertiary)] font-medium"
-                : "text-[var(--color-content)]/65 hover:text-[var(--color-content)] hover:bg-[var(--color-muted)]/50"
-              }`}
-          >
-            <Icon size={18} class="shrink-0" />
-            {!collapsed() && <span class="leading-none">{label}</span>}
-          </A>
-        ))}
+      <nav aria-label="Main" class="shrink-0 flex flex-col gap-2 py-3">
+        <For each={links}>
+          {({ href, label, icon: Icon }) => {
+            const selected = () => location.pathname === href;
+            return (
+              // wider than the menu, so its left end stays hidden past the window's edge even
+              // when slid out
+              <A href={href} class="group block w-36 h-14 -ml-9 shrink-0 outline-none">
+                <span
+                  class={`flex h-full items-center justify-end gap-2 px-2.5 text-[13px] font-medium
+                    ${tileClass(selected(), slidOutPath() === href)}
+                    ${
+                      selected()
+                        ? "text-accent"
+                        : "text-ink-muted group-hover:text-ink"
+                    }`}
+                >
+                  {label}
+                  <Icon size={18} class="shrink-0" />
+                </span>
+              </A>
+            );
+          }}
+        </For>
       </nav>
+
+      {/* Playlists: right below the last tab, scroll when they don't fit */}
+      <Show when={pinnedPlaylists().length > 0}>
+        <div class="mx-2 border-t border-line shrink-0" />
+        <nav
+          aria-label="Playlists"
+          class="menu-playlists flex-1 min-h-0 flex flex-col gap-2 py-3 pl-4.5 overflow-y-auto"
+        >
+          <For each={pinnedPlaylists()}>
+            {(playlist) => {
+              const href = `/playlist/${playlist.id}`;
+              return (
+                <Tooltip placement="right" gutter={26} openDelay={150} closeDelay={0} ignoreSafeArea>
+                  <Tooltip.Trigger
+                    as={A}
+                    href={href}
+                    aria-label={playlist.name}
+                    onContextMenu={(e: MouseEvent) => {
+                      e.preventDefault();
+                      setContextMenu({ x: e.clientX, y: e.clientY, playlist });
+                    }}
+                    class={`block size-20 shrink-0 border
+                      focus-visible:outline-2 focus-visible:-outline-offset-4
+                      focus-visible:outline-accent
+                      ${
+                        location.pathname === href
+                          ? "border-accent ring-1 ring-accent"
+                          : "border-line hover:border-line-strong"
+                      }`}
+                  >
+                    <PlaylistCover
+                      coverUrl={playlist.cover_url}
+                      thumbnails={playlist.thumbnails}
+                      class="w-full h-full"
+                    />
+                  </Tooltip.Trigger>
+                  {/* it would cover the right-click menu */}
+                  <Show when={!contextMenu()}>
+                    {/* in a portal, as the scroll area would cut it off */}
+                    <Tooltip.Portal>
+                      <Tooltip.Content
+                        class="z-50 max-w-64 px-3 py-2 pointer-events-none shadow-lg
+                          bg-panel border border-line"
+                      >
+                        <p class="text-sm font-medium break-words text-ink">
+                          {playlist.name}
+                        </p>
+                        <p class="mt-0.5 text-xs text-ink-muted">
+                          {playlist.track_count} {playlist.track_count === 1 ? "song" : "songs"}
+                        </p>
+                      </Tooltip.Content>
+                    </Tooltip.Portal>
+                  </Show>
+                </Tooltip>
+              );
+            }}
+          </For>
+        </nav>
+      </Show>
+
+      <ContextMenu
+        show={!!contextMenu()}
+        x={contextMenu()?.x ?? 0}
+        y={contextMenu()?.y ?? 0}
+        title={contextMenu()?.playlist.name}
+        actions={[
+          {
+            label: "Unpin",
+            icon: PinOff,
+            onClick: () => setPlaylistPinned(contextMenu()!.playlist.id, false),
+          },
+        ]}
+        onClose={() => setContextMenu(undefined)}
+      />
     </aside>
   );
 }
-
-
-
-
-

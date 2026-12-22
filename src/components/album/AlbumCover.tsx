@@ -9,8 +9,8 @@ export default function AlbumCover(props: { album: Album; class?: string }) {
       <Show
         when={props.album.thumbnail_base64}
         fallback={
-          <div class="w-full h-full flex items-center justify-center bg-gray-800">
-            <Disc3 size={32} class="text-gray-600" />
+          <div class="w-full h-full flex items-center justify-center bg-art">
+            <Disc3 size={32} class="text-ink-muted" />
           </div>
         }
       >

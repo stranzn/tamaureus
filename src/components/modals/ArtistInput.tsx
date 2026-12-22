@@ -30,12 +30,11 @@ export default function ArtistInput(props: Props) {
   return (
     <>
       <div
-        class="flex flex-wrap items-center gap-1.5 w-full rounded-lg bg-black/20 border px-2.5 py-2 text-sm text-content focus-within:bg-black/40 transition-colors duration-300"
-        style={{ "border-color": "var(--accent-ui)" }}
+        class="flex flex-wrap items-center gap-1.5 w-full rounded-lg bg-field border border-line-strong px-2.5 py-2 text-sm text-ink focus-within:border-accent transition-colors duration-300"
       >
         <For each={props.artists}>
           {(artist, index) => (
-            <span class="flex items-center gap-1 max-w-full rounded-md bg-black/20 pl-2 pr-1 py-1">
+            <span class="flex items-center gap-1 max-w-full rounded-md bg-raised pl-2 pr-1 py-1">
               <span class="min-w-0 wrap-anywhere">{artist.name}</span>
               <button
                 type="button"
@@ -57,7 +56,7 @@ export default function ArtistInput(props: Props) {
           onKeyDown={onKeyDown}
           onBlur={() => props.onCommit()}
           placeholder={props.artists.length > 0 ? "Add another..." : "Add artist..."}
-          class="flex-1 min-w-28 bg-transparent px-1.5 py-1 placeholder-secondary focus:outline-none"
+          class="flex-1 min-w-28 bg-transparent px-1.5 py-1 focus:outline-none"
         />
         <datalist id="library-artists">
           <For each={library()}>{(artist) => <option value={artist.name} />}</For>
@@ -67,13 +66,13 @@ export default function ArtistInput(props: Props) {
       <For each={props.artists}>
         {(artist, index) => (
           <Show when={artist.parts.length > 1}>
-            <p class="ml-1 pt-1 text-xs text-secondary wrap-anywhere">
+            <p class="ml-1 pt-1 text-xs text-ink-muted wrap-anywhere">
               Is "{artist.name}" {artist.parts.length} artists?{" "}
               <button
                 type="button"
                 onClick={() => props.onSplit(index())}
                 title={artist.parts.join(" · ")}
-                class="font-bold text-content underline underline-offset-2 hover:opacity-70"
+                class="font-bold text-accent underline underline-offset-2 hover:text-accent-hover"
               >
                 Split
               </button>
