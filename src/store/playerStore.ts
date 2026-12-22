@@ -8,6 +8,17 @@ const FALLBACK_COVER =
 const coverUrl = (base64: string | null | undefined, mime: string | null | undefined) =>
   base64 ? `data:${mime || "image/jpeg"};base64,${base64}` : FALLBACK_COVER;
 
+// slider position (0-100) to signal strength (0-1). Hearing isn't linear: a quarter of the
+// signal still sounds about half as loud, so a straight conversion is loud right from the
+// start. Cubing it makes the slider feel even
+const toGain = (percent: number) => (percent / 100) ** 3;
+
+// the volume from last time, or halfway if there is none
+const savedVolume = () => {
+  const saved = parseFloat(localStorage.getItem("volume") ?? "");
+  return saved >= 0 && saved <= 100 ? saved : 50;
+};
+
 function createPlayerStore() {
   // ── Core playback state ────────────────────────────────────────────────
   const [isPlaying, setIsPlaying] = createSignal(false);
@@ -21,7 +32,7 @@ function createPlayerStore() {
   const displayTime = createMemo(() => previewTime() ?? currentTime());
 
   // ── Other UI state ─────────────────────────────────────────────────────
-  const [volume, setVolume] = createSignal([25]);
+  const [volume, setVolume] = createSignal([savedVolume()]);
   const [isMuted, setIsMuted] = createSignal(false);
 
   const [songTitle, setSongTitle] = createSignal("Song Title");
@@ -60,6 +71,11 @@ function createPlayerStore() {
     onCleanup(() => unlisten());
   };
 
+  // the engine starts at full volume, whatever the slider shows
+  const applyVolume = () =>
+    invoke("set_volume", { volume: isMuted() ? 0 : toGain(volume()[0]) });
+
+  applyVolume().catch((e) => console.error("Setting the volume failed:", e));
   setupListener();
   setupTrackEndedListener();
 
@@ -160,22 +176,14 @@ function createPlayerStore() {
 
   const setVolumeLevel = async (val: number[]) => {
     setVolume(val);
-    const numericVolume = val[0];
-
-    if (numericVolume > 0) setIsMuted(false);
-
-    await invoke("set_volume", { volume: numericVolume / 100 });
+    localStorage.setItem("volume", String(val[0]));
+    if (val[0] > 0) setIsMuted(false);
+    await applyVolume();
   };
 
   const toggleMute = async () => {
-    const currentVol = volume()[0];
-    if (!isMuted()) {
-      setIsMuted(true);
-      await invoke("set_volume", { volume: 0.0 });
-    } else {
-      setIsMuted(false);
-      await invoke("set_volume", { volume: currentVol / 100 });
-    }
+    setIsMuted(!isMuted());
+    await applyVolume();
   };
 
   const skip = async (direction: "next" | "prev") => {
