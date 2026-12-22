@@ -25,10 +25,13 @@ const Volume: Component<VolumeProps> = (props) => {
         onChange={props.onVolumeChange}
         maxValue={100}
         step={1}
-        class="group relative flex items-center select-none touch-none w-24 h-5 cursor-pointer"
+        class="group relative flex items-center select-none touch-none w-24 h-6 cursor-pointer"
       >
-        <Slider.Track class="relative grow rounded-full h-1 overflow-hidden bg-line">
-          <Slider.Fill class="absolute rounded-full h-full bg-ink-muted group-hover:bg-ink transition-colors" />
+        {/* The track is what reacts to clicks, so it's much taller than the line in it */}
+        <Slider.Track class="flex items-center w-full h-full">
+          <div class="relative w-full h-1 rounded-full overflow-hidden bg-line pointer-events-none">
+            <Slider.Fill class="absolute rounded-full h-full bg-ink-muted group-hover:bg-ink transition-colors" />
+          </div>
         </Slider.Track>
         <Slider.Thumb
           class="block w-3 h-3 rounded-full bg-ink shadow-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity focus:outline-none"

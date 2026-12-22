@@ -115,6 +115,8 @@ const Controls: Component<ControlsProps> = (props) => {
           step={0.1}
           disabled={props.duration <= 0}
           onPointerDown={() => {
+            // disabled, so no onChangeEnd would follow to end the drag
+            if (props.duration <= 0) return;
             setIsInternalDragging(true);
             props.onStartDrag?.();
           }}
@@ -128,10 +130,13 @@ const Controls: Component<ControlsProps> = (props) => {
             props.onEndDrag?.();
             setTimeout(() => setLocalValue(props.currentTime), 50);
           }}
-          class="group relative flex items-center select-none touch-none w-full h-4 cursor-pointer"
+          class="group relative flex items-center select-none touch-none w-full h-6 -my-1 cursor-pointer"
         >
-          <Slider.Track class="relative grow rounded-full h-1 overflow-hidden bg-line">
-            <Slider.Fill class="absolute h-full rounded-full bg-playing" />
+          {/* The track is what reacts to clicks, so it's much taller than the line in it */}
+          <Slider.Track class="flex items-center w-full h-full">
+            <div class="relative w-full h-1 rounded-full overflow-hidden bg-line pointer-events-none">
+              <Slider.Fill class="absolute h-full rounded-full bg-playing" />
+            </div>
           </Slider.Track>
           {/* Thumb only visible on hover for that 'clean' look */}
           <Slider.Thumb 
