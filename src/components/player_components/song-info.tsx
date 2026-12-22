@@ -46,8 +46,7 @@ const SongInfo: Component<SongInfoProps> = (props) => {
             title={props.title} // Native browser tooltip as backup
           >
             <h3 
-              class="scroll-inner font-semibold text-sm cursor-default"
-              style={{ color: 'var(--color-content)' }}
+              class="scroll-inner font-semibold text-sm cursor-default text-ink"
             >
               {props.title}
             </h3>
@@ -55,8 +54,7 @@ const SongInfo: Component<SongInfoProps> = (props) => {
 
           {/* Artist Name */}
           <p
-            class="text-xs truncate hover:underline cursor-pointer opacity-80 hover:opacity-100 transition-opacity"
-            style={{ color: 'var(--color-tertiary)' }}
+            class="text-xs truncate hover:underline cursor-pointer text-ink-muted hover:text-ink transition-colors"
           >
             {props.artist}
           </p>

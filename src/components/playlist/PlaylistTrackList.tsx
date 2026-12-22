@@ -19,7 +19,7 @@ export default function PlaylistTrackList(props: Props) {
   return (
     <div class="flex-1 flex flex-col min-h-0 px-5 py-4 overflow-hidden">
       <Show when={props.isEditing}>
-        <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-secondary)] mb-3 shrink-0">
+        <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted mb-3 shrink-0">
           In this playlist
         </p>
       </Show>
@@ -28,10 +28,10 @@ export default function PlaylistTrackList(props: Props) {
         when={props.tracks.length > 0}
         fallback={
           <div class="flex-1 flex flex-col items-center justify-center text-center">
-            <Music2 size={34} class="text-[var(--color-secondary)]/40 mb-3" />
-            <p class="text-sm text-[var(--color-secondary)]">No songs yet</p>
+            <Music2 size={34} class="text-line-strong mb-3" />
+            <p class="text-sm text-ink-muted">No songs yet</p>
             <Show when={props.isEditing}>
-              <p class="text-xs text-[var(--color-secondary)]/60 mt-1">Add from your library →</p>
+              <p class="text-xs text-ink-muted mt-1">Add from your library →</p>
             </Show>
           </div>
         }
@@ -55,23 +55,23 @@ export default function PlaylistTrackList(props: Props) {
                       : "cursor-pointer"
                   } ${
                     props.dragOverIndex === index()
-                      ? "bg-[var(--color-tertiary)]/10 ring-1 ring-[var(--color-tertiary)]/30"
+                      ? "bg-accent-soft ring-1 ring-accent"
                       : isActive()
-                      ? "bg-[var(--color-muted)]/50"
-                      : "hover:bg-[var(--color-muted)]/30"
+                      ? "bg-playing-soft"
+                      : "hover:bg-raised"
                   }`}
                 >
                   {/* Drag handle — edit mode only */}
                   <Show when={props.isEditing}>
                     <GripVertical
                       size={14}
-                      class="text-[var(--color-secondary)]/40 group-hover:text-[var(--color-secondary)] transition-colors shrink-0"
+                      class="text-line-strong group-hover:text-ink-muted transition-colors shrink-0"
                     />
                   </Show>
 
                   <div class="relative w-4 h-[13px] shrink-0 flex items-center justify-end">
                     {/* Track number: fades out on hover (view mode) or when this track is active */}
-                    <span class={`text-[11px] tabular-nums leading-none transition-opacity duration-100 text-[var(--color-secondary)] ${
+                    <span class={`text-[11px] tabular-nums leading-none transition-opacity duration-100 text-ink-muted ${
                       isActive()
                         ? "opacity-0"
                         : !props.isEditing ? "group-hover:opacity-0" : ""
@@ -86,9 +86,9 @@ export default function PlaylistTrackList(props: Props) {
                       }`}>
                         <Show
                           when={isThisPlaying()}
-                          fallback={<Play size={11} fill="currentColor" class="text-[var(--color-tertiary)]" />}
+                          fallback={<Play size={11} fill="currentColor" class="text-playing" />}
                         >
-                          <Pause size={11} fill="currentColor" class="text-[var(--color-tertiary)]" />
+                          <Pause size={11} fill="currentColor" class="text-playing" />
                         </Show>
                       </span>
                     </Show>
@@ -102,11 +102,11 @@ export default function PlaylistTrackList(props: Props) {
 
                   <div class="flex-1 min-w-0">
                     <p class={`text-sm font-medium truncate ${
-                      isActive() ? "text-[var(--color-tertiary)]" : "text-[var(--color-content)]"
+                      isActive() ? "text-playing" : "text-ink"
                     }`}>
                       {track.title || "Unknown Title"}
                     </p>
-                    <p class="text-xs text-[var(--color-secondary)] truncate">
+                    <p class="text-xs text-ink-muted truncate">
                       {track.artist_name || "Unknown Artist"}
                     </p>
                   </div>
@@ -118,7 +118,7 @@ export default function PlaylistTrackList(props: Props) {
                         e.stopPropagation();
                         props.onRemove?.(track.file_path);
                       }}
-                      class="opacity-0 group-hover:opacity-100 p-1.5 rounded-full hover:bg-red-400/10 text-[var(--color-secondary)] hover:text-red-400 transition-all shrink-0"
+                      class="opacity-0 group-hover:opacity-100 p-1.5 rounded-full hover:bg-danger-soft text-ink-muted hover:text-danger transition-all shrink-0"
                     >
                       <X size={13} />
                     </button>

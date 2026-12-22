@@ -9,12 +9,12 @@ interface Props {
 
 export default function ThumbCell(props: Props) {
   return (
-    <div class={`${props.size ?? "w-9 h-9"} rounded-md overflow-hidden shrink-0 bg-gray-800`}>
+    <div class={`${props.size ?? "w-9 h-9"} rounded-md overflow-hidden shrink-0 bg-art`}>
       <Show
         when={props.thumbnail_base64}
         fallback={
           <div class="w-full h-full flex items-center justify-center">
-            <span class="text-xs font-bold text-gray-600">
+            <span class="text-xs font-bold text-ink-muted">
               {props.title?.charAt(0).toUpperCase() ?? "?"}
             </span>
           </div>

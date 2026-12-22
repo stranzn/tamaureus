@@ -44,8 +44,8 @@ const Controls: Component<ControlsProps> = (props) => {
           onClick={props.onToggleShuffle}
           class="transition-colors"
           classList={{
-            'text-[var(--color-accent)]': !!props.shuffle,
-            'text-[var(--color-tertiary)] hover:text-[var(--color-content)]': !props.shuffle,
+            'text-accent': !!props.shuffle,
+            'text-ink-muted hover:text-ink': !props.shuffle,
           }}
           aria-label={props.shuffle ? 'Turn shuffle off' : 'Turn shuffle on'}
           aria-pressed={!!props.shuffle}
@@ -56,7 +56,7 @@ const Controls: Component<ControlsProps> = (props) => {
 
         <button 
           onClick={props.onPrev} 
-          class="text-[var(--color-tertiary)] hover:text-[var(--color-content)] transition-colors"
+          class="text-ink-muted hover:text-ink transition-colors"
           aria-label="Previous"
         >
           <SkipBack size={20} fill="currentColor" />
@@ -64,17 +64,15 @@ const Controls: Component<ControlsProps> = (props) => {
 
         <button
           onClick={props.onPlayPause}
-          class="flex items-center justify-center w-8 h-8 rounded-full bg-white text-black hover:scale-105 transition-transform"
-          // Note: using explicit white/black for the main button usually looks best, 
-          // but you can revert to your vars if preferred:
-           style={{ 'background-color': 'var(--color-primary)', color: 'var(--color-surface)' }}
+          class="flex items-center justify-center w-8 h-8 rounded-full bg-playing text-on-playing hover:scale-105 transition-transform"
+          aria-label={props.isPlaying ? 'Pause' : 'Play'}
         >
           {props.isPlaying ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" class="ml-0.5" />}
         </button>
 
         <button 
           onClick={props.onNext} 
-          class="text-[var(--color-tertiary)] hover:text-[var(--color-content)] transition-colors"
+          class="text-ink-muted hover:text-ink transition-colors"
           aria-label="Next"
         >
           <SkipForward size={20} fill="currentColor" />
@@ -84,8 +82,8 @@ const Controls: Component<ControlsProps> = (props) => {
           onClick={props.onCycleRepeat}
           class="transition-colors"
           classList={{
-            'text-[var(--color-accent)]': !!props.repeat && props.repeat !== 'none',
-            'text-[var(--color-tertiary)] hover:text-[var(--color-content)]': !props.repeat || props.repeat === 'none',
+            'text-accent': !!props.repeat && props.repeat !== 'none',
+            'text-ink-muted hover:text-ink': !props.repeat || props.repeat === 'none',
           }}
           aria-label="Change repeat mode"
           title={`Repeat: ${props.repeat === 'one' ? 'this song' : props.repeat === 'all' ? 'queue' : 'off'}`}
@@ -97,7 +95,7 @@ const Controls: Component<ControlsProps> = (props) => {
       </div>
 
       {/* Bottom Row: Scrubber */}
-      <div class="flex items-center w-full gap-2 text-xs font-medium text-[var(--color-tertiary)]">
+      <div class="flex items-center w-full gap-2 text-xs font-medium text-ink-muted">
         <span class="w-10 text-right tabular-nums">
           {formatTime(localValue())}
         </span>
@@ -124,12 +122,12 @@ const Controls: Component<ControlsProps> = (props) => {
           }}
           class="group relative flex items-center select-none touch-none w-full h-4 cursor-pointer"
         >
-          <Slider.Track class="relative grow rounded-full h-1 overflow-hidden" style={{ 'background-color': 'var(--color-secondary)' }}>
-            <Slider.Fill class="absolute h-full rounded-full group-hover:bg-[var(--color-accent)] transition-colors" style={{ 'background-color': 'var(--color-primary)' }} />
+          <Slider.Track class="relative grow rounded-full h-1 overflow-hidden bg-line">
+            <Slider.Fill class="absolute h-full rounded-full bg-playing" />
           </Slider.Track>
           {/* Thumb only visible on hover for that 'clean' look */}
           <Slider.Thumb 
-            class="block w-3 h-3 rounded-full shadow-md bg-white opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none focus-visible:opacity-100"
+            class="block w-3 h-3 rounded-full shadow-md bg-playing opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none focus-visible:opacity-100"
           />
         </Slider.Root>
 

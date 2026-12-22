@@ -12,7 +12,7 @@ interface Props {
 export default function LibraryPicker(props: Props) {
   return (
     <div class="flex-1 flex flex-col min-h-0 px-5 py-4">
-      <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-gray-500 mb-3 shrink-0">
+      <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted mb-3 shrink-0">
         Your library
       </p>
 
@@ -20,13 +20,13 @@ export default function LibraryPicker(props: Props) {
         <input
           type="text"
           placeholder="Search tracks…"
-          class="w-full px-3 py-2 pr-9 text-sm rounded-lg bg-white/5 border border-white/8 text-[var(--color-content)] placeholder-gray-600 focus:outline-none focus:border-[var(--color-primary)]/40 transition-colors"
+          class="w-full px-3 py-2 pr-9 text-sm rounded-lg bg-field border border-line-strong text-ink focus:outline-none focus:border-accent transition-colors"
           value={props.searchQuery}
           onInput={(e) => props.onSearchChange(e.currentTarget.value)}
         />
         <Search
           size={13}
-          class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-600 pointer-events-none"
+          class="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
         />
       </div>
 
@@ -34,14 +34,14 @@ export default function LibraryPicker(props: Props) {
         <Show
           when={props.tracks.length > 0}
           fallback={
-            <p class="text-sm text-gray-600 text-center mt-10">All tracks added!</p>
+            <p class="text-sm text-ink-muted text-center mt-10">All tracks added!</p>
           }
         >
           <For each={props.tracks}>
             {(track) => (
               <button
                 onclick={() => props.onAdd(track)}
-                class="w-full group flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/5 transition-colors text-left"
+                class="w-full group flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-raised transition-colors text-left"
               >
                 <ThumbCell
                   thumbnail_base64={track.thumbnail_base64}
@@ -49,16 +49,16 @@ export default function LibraryPicker(props: Props) {
                   title={track.title}
                 />
                 <div class="flex-1 min-w-0">
-                  <p class="text-sm font-medium text-[var(--color-content)] truncate">
+                  <p class="text-sm font-medium text-ink truncate">
                     {track.title || "Unknown"}
                   </p>
-                  <p class="text-xs text-gray-500 truncate">
+                  <p class="text-xs text-ink-muted truncate">
                     {track.artist_name || "Unknown Artist"}
                   </p>
                 </div>
                 <Plus
                   size={15}
-                  class="text-gray-700 group-hover:text-[var(--color-primary)] transition-colors shrink-0"
+                  class="text-ink-muted group-hover:text-accent transition-colors shrink-0"
                 />
               </button>
             )}

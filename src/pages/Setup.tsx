@@ -54,17 +54,17 @@ export default function Setup() {
   return (
     <div class="flex flex-col items-center justify-center text-center p-8">
       <h1 class="text-3xl font-bold mb-6">Welcome to Tamaureus</h1>
-      <p class="mb-8 text-gray-400">Please select the folder where your music is stored to begin.</p>
+      <p class="mb-8 text-ink-muted">Please select the folder where your music is stored to begin.</p>
 
-      <div class="bg-black/20 p-6 rounded-lg border border-white/10 w-full max-w-md">
+      <div class="bg-panel p-6 rounded-lg border border-line w-full max-w-md">
         <button 
           onClick={chooseFolder}
-          class="bg-[var(--color-accent)] hover:bg-[var(--color-muted)] text-white px-6 py-2 rounded-md transition-colors"
+          class="bg-accent hover:bg-accent-hover text-on-accent px-6 py-2 rounded-md transition-colors"
         >
           {directory() ? "Change Folder" : "Select Folder"}
         </button>
         
-        <p class="mt-4 text-sm truncate text-blue-400 italic">
+        <p class="mt-4 text-sm truncate text-ink-muted">
           {directory() || "No folder selected"}
         </p>
       </div>
@@ -74,8 +74,8 @@ export default function Setup() {
         disabled={!directory()}
         class="mt-10 px-10 py-3 rounded-full font-bold transition-all"
         classList={{
-          "bg-white text-black hover:scale-105": !!directory(),
-          "bg-gray-700 text-gray-500 cursor-not-allowed": !directory()
+          "bg-accent text-on-accent hover:bg-accent-hover hover:scale-105": !!directory(),
+          "bg-raised text-ink-muted cursor-not-allowed": !directory()
         }}
       >
         Get Started

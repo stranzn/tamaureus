@@ -1,11 +1,12 @@
 import { Show } from "solid-js";
-import { Search, Plus, LayoutGrid, List, ListStart, ListPlus } from "lucide-solid";
+import { Search, Plus, LayoutGrid, List, ListStart, ListPlus, Pin, PinOff } from "lucide-solid";
 import ContextMenu from "../components/context-menu";
 import PlaylistGrid from "../components/library/PlaylistGrid";
 import AlbumGrid from "../components/library/AlbumGrid";
 import TrackGrid from "../components/library/TrackGrid";
 import TrackList from "../components/library/TrackList";
 import { useLibrary } from "../types/useLibrary";
+import { setPlaylistPinned } from "../store/playlistStore";
 
 export default function Library() {
   const {
@@ -22,34 +23,42 @@ export default function Library() {
     navigate,
   } = useLibrary();
 
+  const pinAction = () => {
+    const playlist = playlistContextMenu().playlist;
+    if (!playlist) return [];
+    return playlist.pin_position === null
+      ? [{ label: "Pin to sidebar", icon: Pin, onClick: () => setPlaylistPinned(playlist.id, true) }]
+      : [{ label: "Unpin", icon: PinOff, onClick: () => setPlaylistPinned(playlist.id, false) }];
+  };
+
   // Segmented control button class — active state lifts to card bg, inactive is muted
   const toggleBtnClass = (mode: "grid" | "list") =>
     `flex items-center justify-center w-5 h-5 rounded transition-all duration-150 ${
       viewMode() === mode
-        ? "bg-[var(--color-card)] text-[var(--color-content)] shadow-sm"
-        : "text-[var(--color-secondary)] hover:text-[var(--color-content)]"
+        ? "bg-panel text-ink shadow-sm"
+        : "text-ink-muted hover:text-ink"
     }`;
 
   return (
     <main class="h-full flex flex-col px-6 py-5 overflow-y-auto pb-32">
 
       {/* Header */}
-      <h1 class="text-[var(--color-content)] text-2xl font-bold">Library</h1>
+      <h1 class="text-ink text-2xl font-bold">Library</h1>
 
       {/* Search Bar */}
       <div class="relative mt-5">
         <Search
           size={14}
           class="absolute left-3 top-1/2 -translate-y-1/2
-            text-[var(--color-content)]/35 pointer-events-none"
+            text-ink-muted pointer-events-none"
         />
         <input
           type="text"
           placeholder="Search songs..."
-          class="w-full bg-[var(--color-card)] border border-[var(--color-muted)]
-            rounded-lg pl-9 pr-4 py-2.5 text-sm text-[var(--color-content)]
-            placeholder:text-[var(--color-content)]/30
-            focus:outline-none focus:border-[var(--color-tertiary)]/50
+          class="w-full bg-field border border-line-strong
+            rounded-lg pl-9 pr-4 py-2.5 text-sm text-ink
+            
+            focus:outline-none focus:border-accent
             transition-colors"
           value={searchQuery()}
           onInput={(e) => setSearchQuery(e.currentTarget.value)}
@@ -58,10 +67,10 @@ export default function Library() {
 
       {/* ── Playlists ─────────────────────────────────────────── */}
       <div class="flex items-center justify-between mt-10 mb-3">
-        <p class="text-xs font-semibold uppercase tracking-widest text-gray-400">Playlists</p>
+        <p class="text-xs font-semibold uppercase tracking-widest text-ink-muted">Playlists</p>
         <button
           onClick={createPlaylist}
-          class="flex items-center gap-1 text-xs text-[var(--color-primary)] hover:opacity-70 transition-opacity duration-150"
+          class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors duration-150"
         >
           <Plus size={12} />
           New
@@ -70,7 +79,7 @@ export default function Library() {
 
       <Show
         when={playlists().length > 0}
-        fallback={<p class="text-sm text-gray-400">No playlists yet.</p>}
+        fallback={<p class="text-sm text-ink-muted">No playlists yet.</p>}
       >
         <PlaylistGrid
           playlists={playlists()}
@@ -81,22 +90,22 @@ export default function Library() {
 
       {/* ── Albums ────────────────────────────────────────────── */}
       {/* no "New" button: albums come from the songs themselves */}
-      <p class="mt-12 mb-3 text-xs font-semibold uppercase tracking-widest text-gray-400">Albums</p>
+      <p class="mt-12 mb-3 text-xs font-semibold uppercase tracking-widest text-ink-muted">Albums</p>
 
       <Show
         when={albums().length > 0}
-        fallback={<p class="text-sm text-gray-400">No albums yet.</p>}
+        fallback={<p class="text-sm text-ink-muted">No albums yet.</p>}
       >
         <AlbumGrid albums={albums()} onNavigate={(id) => navigate(`/album/${id}`)} />
       </Show>
 
       {/* ── Songs ─────────────────────────────────────────────── */}
       <div class="flex items-center justify-between mt-12 mb-3">
-        <p class="text-xs font-semibold uppercase tracking-widest text-gray-400">Songs</p>
+        <p class="text-xs font-semibold uppercase tracking-widest text-ink-muted">Songs</p>
 
         <div class="flex items-center gap-3">
           {/* View mode toggle — scoped to songs only, playlists are always grid */}
-          <div class="flex items-center bg-[var(--color-muted)] rounded-md p-0.5 gap-0.5">
+          <div class="flex items-center bg-raised rounded-md p-0.5 gap-0.5">
             <button onClick={() => setViewMode("grid")} title="Grid view" class={toggleBtnClass("grid")}>
               <LayoutGrid size={11} />
             </button>
@@ -107,7 +116,7 @@ export default function Library() {
 
           <button
             onClick={selectAudioFiles}
-            class="flex items-center gap-1 text-xs text-[var(--color-primary)] hover:opacity-70 transition-opacity duration-150"
+            class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors duration-150"
           >
             <Plus size={12} />
             Add
@@ -118,7 +127,7 @@ export default function Library() {
       <Show
         when={filteredTracks().length > 0}
         fallback={
-          <p class="text-sm text-gray-400">
+          <p class="text-sm text-ink-muted">
             {searchQuery() ? "No songs match your search." : "No songs yet."}
           </p>
         }
@@ -167,6 +176,7 @@ export default function Library() {
         y={playlistContextMenu().y}
         title={playlistContextMenu().playlist?.name}
         deleteLabel="Delete Playlist"
+        actions={pinAction()}
         onClose={() => setPlaylistContextMenu({ ...playlistContextMenu(), show: false })}
         onDelete={handleDeletePlaylist}
       />

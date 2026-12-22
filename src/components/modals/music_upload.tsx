@@ -40,7 +40,8 @@ interface ModalProps {
 export function musicUpload() {
   const [open, setOpen] = createSignal(false);
   const [isReady, setIsReady] = createSignal(false);
-  const [accentColor, setAccentColor] = createSignal([161, 161, 170]);
+  // main colour of the cover, only for the glow behind it
+  const [coverColor, setCoverColor] = createSignal<string>();
 
   const openModal = () => {
     setIsReady(false);
@@ -49,36 +50,6 @@ export function musicUpload() {
 
   const closeModal = () => {
     setOpen(false);
-  };
-
-  const rgbString = () => `rgb(${accentColor().join(",")})`;
-  const rgbaString = (alpha: number) =>
-    `rgba(${accentColor().join(",")}, ${alpha})`;
-
-  // Used only for input border/ring color — keep simple brightness threshold here
-  const getBrightness = () => {
-    const [r, g, b] = accentColor();
-    return (r * 299 + g * 587 + b * 114) / 1000;
-  };
-
-  const getRelativeLuminance = (): number => {
-    const [r, g, b] = accentColor();
-    const [rs, gs, bs] = [r, g, b].map((c) => {
-      const s = c / 255;
-      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-    });
-    return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
-  };
-
-  const getUiColor = () => {
-    return getBrightness() < 60 ? "rgb(255, 255, 255)" : rgbString();
-  };
-
-  const getTextContrastClass = () => {
-    const L = getRelativeLuminance();
-    const whiteContrast = 1.05 / (L + 0.05);
-    const blackContrast = (L + 0.05) / 0.05;
-    return whiteContrast >= blackContrast ? "text-white" : "text-black";
   };
 
   const formatDuration = (duration: number) => {
@@ -99,9 +70,9 @@ export function musicUpload() {
     const colorThief = new ColorThief();
     try {
       const color = colorThief.getColor(img);
-      setAccentColor(color);
+      setCoverColor(`rgb(${color.join(",")})`);
     } catch {
-      // keep default accent color
+      // no glow
     } finally {
       setIsReady(true);
     }
@@ -396,14 +367,13 @@ export function musicUpload() {
         return match.status === "suggested" ? match.albums : null;
       };
       const Choice = (choice: { id: number | null; children: any }) => (
-        <label class="flex items-center gap-2 cursor-pointer text-content">
+        <label class="flex items-center gap-2 cursor-pointer text-ink">
           <input
             type="radio"
             name="album-choice"
             checked={joinAlbumId() === choice.id}
             onChange={() => setJoinAlbumId(choice.id)}
             class="shrink-0"
-            style={{ "accent-color": "var(--accent-ui)" }}
           />
           <span class="min-w-0 wrap-anywhere">{choice.children}</span>
         </label>
@@ -412,7 +382,7 @@ export function musicUpload() {
       return (
         <>
           <Show when={existing() || albumMatch().status === "new"}>
-            <p class="-mt-3 ml-1 text-xs text-secondary wrap-anywhere">
+            <p class="-mt-3 ml-1 text-xs text-ink-muted wrap-anywhere">
               <Show
                 when={existing()}
                 fallback={
@@ -430,7 +400,7 @@ export function musicUpload() {
                 <button
                   type="button"
                   onClick={() => setEditingAlbumArtist(true)}
-                  class="text-content underline underline-offset-2 hover:opacity-70"
+                  class="text-accent underline underline-offset-2 hover:text-accent-hover"
                 >
                   Change
                 </button>
@@ -439,8 +409,8 @@ export function musicUpload() {
           </Show>
           <Show when={suggested()}>
             {(albums) => (
-              <div class="-mt-3 space-y-2 rounded-lg border border-muted bg-black/20 p-3 text-xs">
-                <p class="text-secondary">
+              <div class="-mt-3 space-y-2 rounded-lg border border-line bg-field p-3 text-xs">
+                <p class="text-ink-muted">
                   You already have an album with this title. Is this song part of it?
                 </p>
                 <For each={albums()}>
@@ -455,7 +425,7 @@ export function musicUpload() {
             )}
           </Show>
           <Show when={editingAlbumArtist() && albumMatch().status !== "none"}>
-            <label class="-mt-2 ml-1 flex items-center gap-2 text-xs text-secondary">
+            <label class="-mt-2 ml-1 flex items-center gap-2 text-xs text-ink-muted">
               <span class="shrink-0">The album is by</span>
               <input
                 type="text"
@@ -467,7 +437,7 @@ export function musicUpload() {
                   setAlbumArtists([]);
                 }}
                 placeholder={credit() || "Album artist..."}
-                class="flex-1 min-w-0 rounded-md bg-black/20 border border-muted px-2 py-1.5 text-content placeholder-secondary focus:outline-none"
+                class="flex-1 min-w-0 rounded-md bg-field border border-line-strong px-2 py-1.5 text-ink focus:border-accent focus:outline-none"
               />
             </label>
           </Show>
@@ -480,33 +450,28 @@ export function musicUpload() {
         <Show when={open()}>
           <div
             onClick={handleDismiss}
-            class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md transition-opacity"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md transition-opacity"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              style={{
-                "--accent": rgbString(),
-                "--accent-ui": getUiColor(),
-                "--accent-dim": rgbaString(0.2),
-              }}
               class={`
                 w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl 
-                bg-background text-content shadow-2xl 
-                border border-muted
+                bg-canvas text-ink shadow-2xl 
+                border border-line
                 md:grid md:grid-cols-[280px_minmax(0,1fr)]
                 transition-all duration-500 ease-out
                 ${isReady() ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-4 scale-95"}
               `}
             >
-              <div class="flex flex-col gap-6 bg-surface p-6 md:border-r md:border-muted relative overflow-hidden">
+              <div class="flex flex-col gap-6 bg-panel p-6 md:border-r md:border-line relative overflow-hidden">
                 <div
                   class="absolute top-0 left-0 w-full h-full opacity-20 pointer-events-none blur-3xl"
                   style={{
-                    background: `radial-gradient(circle at center, var(--accent), transparent 70%)`,
+                    background: `radial-gradient(circle at center, ${coverColor() ?? "transparent"}, transparent 70%)`,
                   }}
                 />
 
-                <div class="relative z-10 aspect-square w-full overflow-hidden rounded-lg shadow-lg shadow-black/50">
+                <div class="relative z-10 aspect-square w-full overflow-hidden rounded-lg shadow-cover">
                   <img
                     crossOrigin="anonymous"
                     src={`data:${props.thumbnailMime};base64,${props.thumbnailBase64}`}
@@ -517,22 +482,22 @@ export function musicUpload() {
                   />
                 </div>
 
-                <div class="relative z-10 space-y-2 text-xs font-medium text-secondary">
-                  <div class="flex justify-between border-b border-muted pb-2">
+                <div class="relative z-10 space-y-2 text-xs font-medium text-ink-muted">
+                  <div class="flex justify-between border-b border-line pb-2">
                     <span>Size</span>
-                    <span class="text-content">
+                    <span class="text-ink">
                       {formatFileSize(props.fileSize) || "unknown"}
                     </span>
                   </div>
-                  <div class="flex justify-between border-b border-muted pb-2">
+                  <div class="flex justify-between border-b border-line pb-2">
                     <span>Length</span>
-                    <span class="text-content">
+                    <span class="text-ink">
                       {formatDuration(props.durationMs) || "-:--"}
                     </span>
                   </div>
                   <div class="flex justify-between">
                     <span>Format</span>
-                    <span class="text-content">
+                    <span class="text-ink">
                       {props.fileFormat.toUpperCase() || "unknown"}
                     </span>
                   </div>
@@ -541,12 +506,12 @@ export function musicUpload() {
 
               <div class="flex flex-col justify-between p-6 md:p-8 relative">
                 <div class="space-y-5">
-                  <h2 class="text-xl font-bold tracking-tight text-content mb-6">
+                  <h2 class="text-xl font-bold tracking-tight text-ink mb-6">
                     Edit Metadata
                   </h2>
 
                   <div class="group space-y-1">
-                    <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
+                    <label class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
                       Title
                     </label>
                     <WrappingInput
@@ -558,7 +523,7 @@ export function musicUpload() {
                   </div>
 
                   <div class="space-y-1">
-                    <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
+                    <label class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
                       Artist
                     </label>
                     <ArtistInput
@@ -572,7 +537,7 @@ export function musicUpload() {
                   </div>
 
                   <div class="space-y-1">
-                    <label class="text-[10px] uppercase tracking-wider text-secondary font-bold ml-1">
+                    <label class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
                       Album
                     </label>
                     <WrappingInput
@@ -587,14 +552,14 @@ export function musicUpload() {
                 </div>
 
                 <Show when={saveError()}>
-                  <p class="mt-6 text-sm text-red-400 break-words">{saveError()}</p>
+                  <p class="mt-6 text-sm text-danger break-words">{saveError()}</p>
                 </Show>
 
                 <div class="mt-10 flex justify-end gap-3">
                   <button
                     onClick={handleCancel}
                     disabled={saving()}
-                    class="rounded-full px-6 py-2.5 text-sm font-medium text-secondary transition-colors hover:bg-muted hover:text-content disabled:opacity-40"
+                    class="rounded-full px-6 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
                   >
                     {isDownload() ? "Discard" : "Cancel"}
                   </button>
@@ -602,15 +567,8 @@ export function musicUpload() {
                   <button
                     onClick={saveTrack}
                     disabled={saving()}
-                    style={{
-                      "background-color": "var(--accent)",
-                      "box-shadow": "0 10px 30px -10px var(--accent)",
-                    }}
-                    class={`
-                      rounded-full px-8 py-2.5 text-sm font-bold
-                      transition-all hover:scale-105 hover:brightness-110
-                      ${getTextContrastClass()} 
-                    `}
+                    class="rounded-full px-8 py-2.5 text-sm font-bold bg-accent text-on-accent
+                      transition-all hover:scale-105 hover:bg-accent-hover"
                   >
                     {isDownload()
                       ? saving()

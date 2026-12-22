@@ -62,8 +62,8 @@ export default function Album() {
       <div class="px-6 pt-5 pb-6 shrink-0">
         <button
           onClick={() => navigate("/")}
-          class="flex items-center gap-1.5 mb-6 text-xs text-[var(--color-secondary)]
-            hover:text-[var(--color-content)] transition-colors"
+          class="flex items-center gap-1.5 mb-6 text-xs text-ink-muted
+            hover:text-ink transition-colors"
         >
           <ArrowLeft size={14} />
           Back to Library
@@ -72,7 +72,7 @@ export default function Album() {
         <Show
           when={data()}
           fallback={
-            <p class="text-sm text-[var(--color-secondary)]">
+            <p class="text-sm text-ink-muted">
               {data.loading ? "Loading…" : "This album no longer exists."}
             </p>
           }
@@ -85,13 +85,13 @@ export default function Album() {
               />
 
               <div class="flex-1 min-w-0 pb-1">
-                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-[var(--color-secondary)] mb-3">
+                <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted mb-3">
                   Album
                 </p>
-                <h1 class="text-[2rem] font-bold leading-tight text-[var(--color-content)] mb-2 line-clamp-2 wrap-anywhere">
+                <h1 class="text-[2rem] font-bold leading-tight text-ink mb-2 line-clamp-2 wrap-anywhere">
                   {loaded().album.title}
                 </h1>
-                <p class="text-sm text-[var(--color-secondary)] mb-4 truncate">
+                <p class="text-sm text-ink-muted mb-4 truncate">
                   {loaded().album.artist_name || "Unknown Artist"}
                 </p>
 
@@ -99,8 +99,8 @@ export default function Album() {
                   <button
                     onClick={handlePlay}
                     class="flex items-center gap-2 px-6 py-2.5 rounded-full
-                      bg-[var(--color-tertiary)] text-white font-semibold text-sm
-                      hover:opacity-90 active:scale-95 transition-all"
+                      bg-accent text-on-accent font-semibold text-sm
+                      hover:bg-accent-hover active:scale-95 transition-all"
                   >
                     <Play size={16} fill="currentColor" />
                     Play
@@ -108,14 +108,14 @@ export default function Album() {
                   <button
                     onClick={handleShuffle}
                     class="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold
-                      text-[var(--color-secondary)] border border-[var(--color-muted)]
-                      hover:border-[var(--color-content)]/25 hover:text-[var(--color-content)]
+                      text-ink-muted border border-line
+                      hover:border-line-strong hover:text-ink
                       active:scale-95 transition-all"
                   >
                     <Shuffle size={16} />
                     Shuffle
                   </button>
-                  <p class="text-xs text-[var(--color-secondary)]">
+                  <p class="text-xs text-ink-muted">
                     {tracks().length} {tracks().length === 1 ? "song" : "songs"} · {totalDuration()}
                   </p>
                 </div>
@@ -125,7 +125,7 @@ export default function Album() {
         </Show>
       </div>
 
-      <div class="h-px bg-white/5 mx-6 shrink-0" />
+      <div class="h-px bg-line mx-6 shrink-0" />
 
       <Show when={data()}>
         <PlaylistTrackList

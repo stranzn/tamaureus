@@ -20,8 +20,8 @@ export default function TrackGrid(props: Props) {
             <div
               onClick={() => props.onTrackClick(track)}
               onContextMenu={(e) => props.onContextMenu(e, track)}
-              class={`w-32 h-32 rounded-lg bg-[var(--color-secondary)] overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200 ${
-                props.currentPath() === track.file_path ? "ring-2 ring-[var(--color-primary)]" : ""
+              class={`w-32 h-32 rounded-lg bg-art overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200 ${
+                props.currentPath() === track.file_path ? "ring-2 ring-playing" : ""
               }`}
             >
               {track.thumbnail_base64 ? (
@@ -30,20 +30,20 @@ export default function TrackGrid(props: Props) {
                   class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
               ) : (
-                <div class="w-full h-full flex items-center justify-center bg-[var(--color-secondary)]">
-                  <span class="text-3xl text-[var(--color-content)] opacity-20 font-bold select-none">
+                <div class="w-full h-full flex items-center justify-center bg-art">
+                  <span class="text-3xl text-ink opacity-20 font-bold select-none">
                     {track.title ? track.title.charAt(0).toUpperCase() : "?"}
                   </span>
                 </div>
               )}
               <div class={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${
                 props.currentPath() === track.file_path
-                  ? "bg-black/50 opacity-100"
-                  : "bg-black/40 opacity-0 group-hover:opacity-100"
+                  ? "bg-overlay opacity-100"
+                  : "bg-overlay opacity-0 group-hover:opacity-100"
               }`}>
                 {props.currentPath() === track.file_path && props.isPlaying()
-                  ? <Pause size={20} fill="white" class="text-white" />
-                  : <Play size={20} fill="white" class="text-white ml-0.5" />
+                  ? <Pause size={20} fill="currentColor" class="text-on-overlay" />
+                  : <Play size={20} fill="currentColor" class="text-on-overlay ml-0.5" />
                 }
               </div>
             </div>
@@ -51,12 +51,12 @@ export default function TrackGrid(props: Props) {
             <div class="mt-2 w-full">
               <h3 class={`font-medium truncate text-sm ${
                 props.currentPath() === track.file_path
-                  ? "text-[var(--color-primary)]"
-                  : "text-[var(--color-content)]"
+                  ? "text-playing"
+                  : "text-ink"
               }`}>
                 {track.title || "Unknown Title"}
               </h3>
-              <p class="text-xs text-gray-400 truncate mt-0.5">
+              <p class="text-xs text-ink-muted truncate mt-0.5">
                 {track.artist_name || "Unknown Artist"}
               </p>
             </div>

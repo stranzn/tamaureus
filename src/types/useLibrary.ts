@@ -7,6 +7,7 @@ import { playerStore } from "../store/playerStore";
 import type { Track, Playlist, Album } from "../types/library";
 import { queueStore } from "../store/queueStore";
 import { deleteFilesOnRemove } from "../store/settingsStore";
+import { loadPlaylists, playlists, setPlaylists } from "../store/playlistStore";
 
 export function useLibrary() {
   const { currentPath, isPlaying, pauseAudio, resumeAudio } =
@@ -15,7 +16,6 @@ export function useLibrary() {
   const { Modal, openModal } = musicUpload();
 
   const [tracks, setTracks] = createSignal<Track[]>([]);
-  const [playlists, setPlaylists] = createSignal<Playlist[]>([]);
   const [albums, setAlbums] = createSignal<Album[]>([]);
   const [searchQuery, setSearchQuery] = createSignal("");
   const [viewMode, setViewMode] = createSignal<"grid" | "list">("grid");
@@ -79,55 +79,8 @@ export function useLibrary() {
     }
   };
 
-  onMount(async () => {
-    refreshSongs();
-    try {
-      const playlistData = await invoke<any[]>("get_playlists_with_previews");
-
-      const playlistsWithCovers = await Promise.all(
-        playlistData.map(async (p) => {
-          let cover_url: string | null = null;
-          if (p.cover_path) {
-            try {
-              const base64 = await invoke<string>("read_file_as_base64", {
-                path: p.cover_path,
-              });
-              const ext = p.cover_path.split(".").pop()?.toLowerCase();
-              const mime =
-                ext === "png"
-                  ? "image/png"
-                  : ext === "webp"
-                    ? "image/webp"
-                    : "image/jpeg";
-              cover_url = `data:${mime};base64,${base64}`;
-            } catch {
-              cover_url = null;
-            }
-          }
-
-          const thumbnails = [
-            p.thumb1_base64
-              ? { base64: p.thumb1_base64, mime: p.thumb1_mime }
-              : null,
-            p.thumb2_base64
-              ? { base64: p.thumb2_base64, mime: p.thumb2_mime }
-              : null,
-            p.thumb3_base64
-              ? { base64: p.thumb3_base64, mime: p.thumb3_mime }
-              : null,
-            p.thumb4_base64
-              ? { base64: p.thumb4_base64, mime: p.thumb4_mime }
-              : null,
-          ].filter(Boolean) as { base64: string; mime: string }[];
-
-          return { ...p, cover_url, thumbnails } as Playlist;
-        }),
-      );
-      setPlaylists(playlistsWithCovers);
-    } catch (err) {
-      console.error("Failed to load playlists:", err);
-    }
-  });
+  // playlists are loaded by the menu, which is always there next to this page
+  onMount(refreshSongs);
 
   const handleContextMenu = (e: MouseEvent, track: Track) => {
     e.preventDefault();
@@ -161,6 +114,7 @@ export function useLibrary() {
       // of whether the file delete below succeeds
       setTracks((prev) => prev.filter((t) => t.file_path !== track.file_path));
       setAlbums(await invoke<Album[]>("get_albums"));
+      loadPlaylists(); // the song may have been in some of them
       await queueStore.handleTrackDeleted(currentRemoved);
 
       if (deleteFilesOnRemove()) {
@@ -238,6 +192,7 @@ export function useLibrary() {
         coverPath: null,
         trackIds: [],
       });
+      loadPlaylists();
       navigate(`/playlist/${newId}`);
     } catch (err) {
       console.error("Failed to create playlist:", err);

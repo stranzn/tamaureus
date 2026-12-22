@@ -16,20 +16,20 @@ export default function TitleBar() {
   });
 
   return (
-    <div class="relative flex h-9 shrink-0 items-center border-b border-muted bg-surface select-none">
+    <div class="relative flex h-9 shrink-0 items-center border-b border-line bg-canvas select-none">
       
       {/* 1. Dedicated Drag Region spanning the background */}
       <div data-tauri-drag-region class="absolute inset-0" />
 
       {/* Title Text */}
-      <span class="pointer-events-none absolute inset-x-0 text-center text-[10px] font-semibold tracking-[0.22em] uppercase text-secondary">
+      <span class="pointer-events-none absolute inset-x-0 text-center text-[10px] font-semibold tracking-[0.22em] uppercase text-ink-muted">
         Tamaureus
       </span>
 
       {/* 2. Buttons container with relative positioning and z-10 to sit ON TOP of the drag region */}
       <div class="relative z-10 ml-auto flex items-center gap-0.5 pr-1.5">
         <button
-          class="flex h-7 w-8 items-center justify-center rounded text-secondary transition-colors duration-[120ms] hover:bg-muted hover:text-content"
+          class="flex h-7 w-8 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
           onClick={() => appWindow.minimize()}
           title="Minimize"
         >
@@ -39,7 +39,7 @@ export default function TitleBar() {
         </button>
 
         <button
-          class="flex h-7 w-8 items-center justify-center rounded text-secondary transition-colors duration-[120ms] hover:bg-muted hover:text-content"
+          class="flex h-7 w-8 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
           onClick={() => appWindow.toggleMaximize()}
           title={isMaximized() ? "Restore" : "Maximize"}
         >
@@ -53,13 +53,13 @@ export default function TitleBar() {
           >
             <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
               <rect x="2" y="0" width="8" height="8" rx=".5" stroke="currentColor" stroke-width="1.2" />
-              <rect x="0" y="2" width="8" height="8" rx=".5" fill="var(--color-surface)" stroke="currentColor" stroke-width="1.2" />
+              <rect x="0" y="2" width="8" height="8" rx=".5" fill="var(--color-canvas)" stroke="currentColor" stroke-width="1.2" />
             </svg>
           </Show>
         </button>
 
         <button
-          class="flex h-7 w-8 items-center justify-center rounded text-secondary transition-colors duration-[120ms] hover:bg-red-500 hover:text-white"
+          class="flex h-7 w-8 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-danger hover:text-on-status"
           onClick={() => appWindow.close()}
           title="Close"
         >

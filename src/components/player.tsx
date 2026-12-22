@@ -18,7 +18,7 @@ export default function Player() {
 
   return (
     <div 
-      class="w-full shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] px-4 py-3 border-t border-[var(--color-muted)] bg-[var(--color-surface)]" 
+      class="w-full px-4 py-3 border-t border-line bg-canvas"
     >
       <div class="flex items-center justify-between w-full h-full max-w mx-auto">
         
@@ -56,8 +56,8 @@ export default function Player() {
           <button
             class="transition-colors p-1"
             classList={{
-              "text-[var(--color-tertiary)]": queueStore.isOpen(),
-              "text-[var(--color-secondary)] hover:text-[var(--color-primary)]": !queueStore.isOpen(),
+              "text-accent": queueStore.isOpen(),
+              "text-ink-muted hover:text-ink": !queueStore.isOpen(),
             }}
             onClick={() => queueStore.setIsOpen(!queueStore.isOpen())}
             aria-label="Toggle queue"

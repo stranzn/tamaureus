@@ -2,71 +2,192 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ─── Light ──────────────────────────────────────────────────────────────── */
+/* ─── Colours ────────────────────────────────────────────────────────────────
+
+   Named after what they're for, not what they look like. Use them as Tailwind
+   classes (bg-panel, text-ink-muted, border-line); never a fixed colour.
+
+   Surfaces   canvas         the window: page, menu, player, queue
+              panel          things on top of it: boxes, menus, tooltips
+              raised         a hovered row, tab or button
+              field          text inputs, and wells inside a panel
+              art            behind missing cover art
+   Lines      line           separators and quiet outlines
+              line-strong    outlines of controls, and quiet outlines on hover
+   Text       ink            titles and body
+              ink-muted      artists, labels, hints, idle icons
+   Accent     accent         what you can do and where you are: buttons, links,
+                             the open tab, focus, switched-on toggles
+              accent-hover   an accent button being hovered
+              accent-soft    background of something selected
+              on-accent      text on accent
+   Playing    playing        the song that's playing and its progress, nothing else
+              playing-soft   background of its row
+              on-playing     text on playing
+   Status     success, warning, danger, and on-status for text on top of them
+              danger-soft    background of a hovered delete action
+   Overlay    overlay        darkens a cover or the page; on-overlay is text on it
+
+   A theme is one block that sets all of these. New one: copy a block, then add its
+   class name to THEME_OPTIONS in components/theme-toggle.tsx
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/* ─── Light: cobalt, playing in orange ───────────────────────────────────── */
 @theme {
-  /* Surfaces — each step is visibly distinct so depth reads naturally */
-  --color-background: #f7f7f8;   /* main page canvas */
-  --color-surface:    #eeeef2;   /* sidebar / panels */
-  --color-card:       #ffffff;   /* library items, track rows */
-  --color-muted:      #dfdfe8;   /* borders, separators, hover backgrounds */
+  /* removes Tailwind's own colours (gray-400, white...), as they ignore the theme */
+  --color-*: initial;
 
-  /* Text */
-  --color-primary:    #09090b;   /* headings, track titles */
-  --color-content:    #18181b;   /* body text, labels */
-  --color-secondary:  #71717a;   /* artists, metadata, timestamps */
+  --color-canvas:       #f5f7fc;
+  --color-panel:        #ffffff;
+  --color-raised:       #e6ebf6;
+  --color-field:        #ffffff;
+  --color-art:          #d5dceb;
 
-  /* Brand accent — used for active nav, progress bars, highlights */
-  --color-tertiary:   #6366f1;
-  --color-accent:     #818cf8;   /* focus rings, softer hover tints */
+  --color-line:         #c6cfe0;
+  --color-line-strong:  #7a88a3;
+
+  --color-ink:          #131b2e;
+  --color-ink-muted:    #51607c;
+
+  --color-accent:       #1f50d2;
+  --color-accent-hover: #173fae;
+  --color-accent-soft:  #dde7fd;
+  --color-on-accent:    #ffffff;
+
+  --color-playing:      #b34a00;
+  --color-playing-soft: #ffe9d9;
+  --color-on-playing:   #ffffff;
+
+  --color-success:      #13703f;
+  --color-warning:      #755b00;
+  --color-danger:       #bd1a4a;
+  --color-danger-soft:  #fde4ea;
+  --color-on-status:    #ffffff;
+
+  /* the same in every theme: covers don't change with it */
+  --color-overlay:      rgb(0 0 0 / 0.55);
+  --color-on-overlay:   #ffffff;
+
+  --shadow-cover: 0 16px 36px -12px rgb(19 27 46 / 0.35);
 }
 
-/* ─── Dark ───────────────────────────────────────────────────────────────── */
+/* ─── Dark: green, playing in amber ──────────────────────────────────────── */
 .dark {
-  --color-background: #141416;
-  --color-surface:    #1c1c1f;
-  --color-card:       #232326;
-  --color-muted:      #38383f;   /* slightly lighter than before so borders read */
+  --color-canvas:       #111513;
+  --color-panel:        #1a201d;
+  --color-raised:       #242c28;
+  --color-field:        #0b0e0d;
+  --color-art:          #2a332e;
 
-  --color-primary:    #fafafa;
-  --color-content:    #e4e4e7;
-  --color-secondary:  #a1a1aa;
+  --color-line:         #38423d;
+  --color-line-strong:  #6c7c74;
 
-  --color-tertiary:   #818cf8;   /* indigo — visible against dark surfaces */
-  --color-accent:     #a5b4fc;
+  --color-ink:          #e8eeea;
+  --color-ink-muted:    #a1afa8;
+
+  --color-accent:       #46c487;
+  --color-accent-hover: #66d79f;
+  --color-accent-soft:  #16342a;
+  --color-on-accent:    #05140d;
+
+  --color-playing:      #f3b23c;
+  --color-playing-soft: #33270f;
+  --color-on-playing:   #1c1303;
+
+  --color-success:      #7bd389;
+  --color-warning:      #e3d45c;
+  --color-danger:       #ff8078;
+  --color-danger-soft:  #3d1e1d;
+  --color-on-status:    #140b0a;
+
+  --shadow-cover: 0 20px 48px -12px rgb(0 0 0 / 0.65);
 }
 
-/* ─── Midnight ───────────────────────────────────────────────────────────── */
+/* ─── Midnight: violet, playing in pink ──────────────────────────────────── */
 .midnight {
-  --color-background: #0d0f1e;
-  --color-surface:    #131528;
-  --color-card:       #191c36;
-  --color-muted:      #22254a;
+  --color-canvas:       #0f0c20;
+  --color-panel:        #191533;
+  --color-raised:       #251f49;
+  --color-field:        #0a0817;
+  --color-art:          #2b2453;
 
-  --color-primary:    #eef2ff;
-  --color-content:    #e0e7ff;
-  --color-secondary:  #a5b4fc;   /* lavender — works as muted text on deep indigo */
+  --color-line:         #3a3268;
+  --color-line-strong:  #786db6;
 
-  --color-tertiary:   #a78bfa;   /* violet — distinct from dark theme's indigo */
-  --color-accent:     #c4b5fd;
+  --color-ink:          #efecff;
+  --color-ink-muted:    #b1a9d8;
+
+  --color-accent:       #a88cff;
+  --color-accent-hover: #bea9ff;
+  --color-accent-soft:  #2c2260;
+  --color-on-accent:    #140a33;
+
+  --color-playing:      #ff7fb8;
+  --color-playing-soft: #3b1a3a;
+  --color-on-playing:   #330a1d;
+
+  --color-success:      #62d6a6;
+  --color-warning:      #f1cb66;
+  --color-danger:       #ff8b66;
+  --color-danger-soft:  #42202a;
+  --color-on-status:    #1d0a08;
+
+  --shadow-cover: 0 20px 48px -12px rgb(4 2 14 / 0.75);
 }
 
-/* ─── Scrollbar ──────────────────────────────────────────────────────────── */
+/* ─── What the browser draws itself ──────────────────────────────────────── */
 @layer base {
+  /* scrollbars in the queue, dropdown lists, checkboxes... */
+  :root { color-scheme: light; accent-color: var(--color-accent); }
+  :root:is(.dark, .midnight) { color-scheme: dark; }
+
+  /* also behind the pages while they load */
+  body {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::placeholder {
+    color: var(--color-ink-muted);
+    opacity: 1;
+  }
+
   ::-webkit-scrollbar-track {
     background: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: var(--color-muted);
+    background-color: var(--color-line);
     border-radius: 9999px;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--color-secondary);
+    background-color: var(--color-line-strong);
   }
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-muted) transparent;
+    scrollbar-color: var(--color-line) transparent;
   }
+}
+
+/* ─── Menu playlists ─────────────────────────────────────────────────────── */
+/* no scrollbar (it would float over the page); the faded ends show there's more */
+.menu-playlists {
+  scrollbar-width: none;
+  mask-image: linear-gradient(to bottom, transparent, black 12px, black calc(100% - 12px), transparent);
+}
+
+.menu-playlists::-webkit-scrollbar {
+  display: none;
 }

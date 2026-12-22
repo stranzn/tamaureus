@@ -224,7 +224,7 @@ impl Database {
             })
             .collect();
         let sql = format!(
-            "SELECT p.id, p.name, p.description, p.cover_path,
+            "SELECT p.id, p.name, p.description, p.cover_path, p.pin_position,
                     (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS track_count
                     {thumbs}
              FROM playlists p
@@ -335,6 +335,24 @@ impl Database {
         Ok(())
     }
 
+    // Pins a playlist to the sidebar, below the ones already there, or unpins it.
+    // Returns its new pin_position. Pinning a pinned playlist leaves it where it is
+    pub async fn set_playlist_pinned(&self, id: i64, pinned: bool) -> Result<Option<i64>, String> {
+        sqlx::query_scalar(
+            "UPDATE playlists
+             SET pin_position = CASE WHEN ? THEN COALESCE(
+                 pin_position,
+                 (SELECT COALESCE(MAX(pin_position), -1) + 1 FROM playlists)
+             ) END
+             WHERE id = ? RETURNING pin_position",
+        )
+        .bind(pinned)
+        .bind(id)
+        .fetch_one(&self.db)
+        .await
+        .map_err(db_err)
+    }
+
     // maintenance functions
 
     // pub async fn sync_database();
@@ -414,6 +432,15 @@ pub async fn update_playlist(
 #[tauri::command]
 pub async fn delete_playlist(state: tauri::State<'_, Database>, id: i64) -> Result<(), String> {
     state.delete_playlist(id).await
+}
+
+#[tauri::command]
+pub async fn set_playlist_pinned(
+    state: tauri::State<'_, Database>,
+    id: i64,
+    pinned: bool,
+) -> Result<Option<i64>, String> {
+    state.set_playlist_pinned(id, pinned).await
 }
 
 #[allow(dead_code)]
@@ -521,6 +548,43 @@ mod tests {
         assert!(previews[0].thumb3_base64.is_none());
         let songs = lib.get_playlist_tracks(playlist).await.unwrap();
         assert_eq!(songs.iter().map(|t| t.id).collect::<Vec<_>>(), [b, a]);
+    }
+
+    #[tokio::test]
+    async fn pinned_playlists_keep_the_order_they_were_pinned_in() {
+        async fn pinned(lib: &Database) -> Vec<String> {
+            let mut all = lib.get_playlists_with_previews().await.unwrap();
+            all.retain(|p| p.pin_position.is_some());
+            all.sort_by_key(|p| p.pin_position);
+            all.into_iter().map(|p| p.name).collect()
+        }
+        let lib = test_library().await;
+        let mut ids = vec![];
+        for name in ["A", "B", "C"] {
+            ids.push(lib.save_playlist(name.into(), None, None, vec![]).await.unwrap());
+        }
+        let [a, b, c] = ids[..] else { unreachable!() };
+        assert!(pinned(&lib).await.is_empty()); // new playlists aren't pinned
+
+        for id in [c, a, b] {
+            lib.set_playlist_pinned(id, true).await.unwrap();
+        }
+        assert_eq!(pinned(&lib).await, ["C", "A", "B"]);
+
+        // pinning again or editing changes nothing
+        lib.set_playlist_pinned(c, true).await.unwrap();
+        lib.update_playlist(a, "A2".into(), None, None, vec![]).await.unwrap();
+        assert_eq!(pinned(&lib).await, ["C", "A2", "B"]);
+
+        // unpinned and pinned again: goes to the end
+        assert_eq!(lib.set_playlist_pinned(c, false).await.unwrap(), None);
+        assert_eq!(pinned(&lib).await, ["A2", "B"]);
+        lib.set_playlist_pinned(c, true).await.unwrap();
+        assert_eq!(pinned(&lib).await, ["A2", "B", "C"]);
+
+        lib.delete_playlist(b).await.unwrap();
+        assert_eq!(pinned(&lib).await, ["A2", "C"]);
+        assert!(lib.set_playlist_pinned(b, true).await.is_err());
     }
 
     #[tokio::test]
