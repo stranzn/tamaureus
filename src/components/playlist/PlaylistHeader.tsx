@@ -62,8 +62,8 @@ export default function PlaylistHeader(props: Props) {
           class="flex items-center gap-1.5 text-xs text-ink/80
             hover:text-ink transition-colors"
         >
-          <ArrowLeft size={14} />
-          Back to Library
+          <ArrowLeft size={16} />
+          Back
         </button>
 
         <div class="flex items-center gap-2">
@@ -71,24 +71,24 @@ export default function PlaylistHeader(props: Props) {
             <button
               onclick={props.onTogglePin}
               title={props.isPinned ? "Remove from the sidebar" : "Show in the sidebar"}
-              class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm
+              class="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm
                 text-ink/80 hover:text-ink
                 border border-ink/25 hover:border-ink/50
-                transition-all"
+                transition-colors"
             >
-              <Show when={props.isPinned} fallback={<PushPin size={13} />}>
-                <PushPinSlash size={13} />
+              <Show when={props.isPinned} fallback={<PushPin size={16} />}>
+                <PushPinSlash size={16} />
               </Show>
               {props.isPinned ? "Unpin" : "Pin"}
             </button>
             <button
               onclick={props.onEdit}
-              class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm
+              class="flex items-center gap-1.5 h-8 px-3 rounded-lg text-sm
                 text-ink/80 hover:text-ink
                 border border-ink/25 hover:border-ink/50
-                transition-all"
+                transition-colors"
             >
-              <PencilSimple size={13} />
+              <PencilSimple size={16} />
               Edit
             </button>
           </Show>
@@ -96,22 +96,22 @@ export default function PlaylistHeader(props: Props) {
           <Show when={props.isEditing}>
             <button
               onclick={props.onCancel}
-              class="px-4 py-1.5 rounded-lg text-sm
+              class="h-8 px-3 rounded-lg text-sm
                 text-ink/80 hover:text-ink
-                hover:bg-raised transition-all"
+                hover:bg-raised transition-colors"
             >
               Cancel
             </button>
             <button
               disabled={props.isSaving}
               onclick={props.onSave}
-              class={`flex items-center gap-1.5 px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
+              class={`flex items-center gap-1.5 h-8 px-4 rounded-lg text-sm font-semibold transition-colors ${
                 props.saveSuccess
                   ? "bg-success text-on-status"
-                  : "bg-accent text-on-accent hover:bg-accent-hover active:scale-95"
+                  : "bg-accent text-on-accent hover:bg-accent-hover"
               }`}
             >
-              <Show when={props.saveSuccess}><Check size={14} /></Show>
+              <Show when={props.saveSuccess}><Check size={16} /></Show>
               {props.isSaving ? "Saving…" : props.saveSuccess ? "Saved" : "Save"}
             </button>
           </Show>
@@ -141,8 +141,8 @@ export default function PlaylistHeader(props: Props) {
 
           <Show when={props.isEditing}>
             <div class="absolute inset-0 bg-overlay flex flex-col items-center justify-center gap-2
-              opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-              <Camera size={26} class="text-on-overlay" />
+              opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity pointer-events-none">
+              <Camera size={20} class="text-on-overlay" />
               <span class="text-on-overlay text-xs font-medium">Change cover</span>
 
               <Show when={props.coverAssetUrl}>
@@ -152,7 +152,7 @@ export default function PlaylistHeader(props: Props) {
                     e.stopPropagation();
                     props.onCoverRemove();
                   }}
-                  class="mt-1 text-[11px] text-on-overlay underline underline-offset-2 hover:no-underline pointer-events-auto"
+                  class="mt-1 text-xs text-on-overlay underline underline-offset-2 hover:no-underline pointer-events-auto"
                 >
                   Remove cover
                 </button>
@@ -171,21 +171,19 @@ export default function PlaylistHeader(props: Props) {
           <Show
             when={props.isEditing}
             fallback={
-              <h1 class="text-[2rem] font-bold leading-tight text-ink mb-2">
+              <h1 class="text-3xl font-bold leading-tight text-ink mb-2">
                 {props.name}
               </h1>
             }
           >
-            <div class="flex items-center gap-2 mb-2">
-              <input
-                class="text-[2rem] font-bold leading-tight bg-transparent
-                  border-b-2 border-accent
-                  text-ink outline-none flex-1 min-w-0"
-                value={props.name}
-                onInput={(e) => props.onNameChange(e.currentTarget.value)}
-              />
-              <PencilSimple size={15} class="text-ink/80 shrink-0" />
-            </div>
+            <input
+              aria-label="Playlist name"
+              class="block w-full mb-2 text-3xl font-bold leading-tight bg-transparent
+                border-b border-ink/25 hover:border-ink/50 focus:border-accent
+                text-ink outline-none transition-colors"
+              value={props.name}
+              onInput={(e) => props.onNameChange(e.currentTarget.value)}
+            />
           </Show>
 
           {/* Description */}
@@ -197,27 +195,26 @@ export default function PlaylistHeader(props: Props) {
               </Show>
             }
           >
-            <div class="flex items-start gap-2 mb-5">
-              <textarea
-                rows={2}
-                class="text-sm bg-transparent border-b border-line-strong focus:border-accent
-                  text-ink outline-none resize-none flex-1"
-                value={props.description}
-                onInput={(e) => props.onDescriptionChange(e.currentTarget.value)}
-                placeholder="Add a description…"
-              />
-              <PencilSimple size={13} class="text-ink/80 shrink-0 mt-1" />
-            </div>
+            <textarea
+              rows={2}
+              aria-label="Description"
+              class="block w-full mb-5 text-sm bg-transparent
+                border-b border-ink/25 hover:border-ink/50 focus:border-accent
+                text-ink outline-none resize-none transition-colors"
+              value={props.description}
+              onInput={(e) => props.onDescriptionChange(e.currentTarget.value)}
+              placeholder="Add a description"
+            />
           </Show>
 
           {/* Stats + Play + Shuffle */}
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <Show when={!props.isEditing && props.trackCount > 0}>
               <button
                 onclick={props.onPlay}
-                class="flex items-center gap-2 px-6 py-2.5 rounded-lg
+                class="flex items-center gap-2 h-10 px-5 rounded-lg
                   bg-accent text-on-accent font-semibold text-sm
-                  hover:bg-accent-hover active:scale-95 transition-all"
+                  hover:bg-accent-hover transition-colors"
               >
                 <PlayFill size={16} />
                 Play
@@ -225,17 +222,17 @@ export default function PlaylistHeader(props: Props) {
 
               <button
                 onclick={props.onShuffle}
-                class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
+                class="flex items-center gap-2 h-10 px-5 rounded-lg text-sm font-semibold
                   text-ink/80 border border-ink/25
                   hover:border-ink/50 hover:text-ink
-                  active:scale-95 transition-all"
+                  transition-colors"
               >
                 <Shuffle size={16} />
                 Shuffle
               </button>
             </Show>
 
-            <p class="text-xs text-ink/80">
+            <p class="text-xs text-ink/80 whitespace-nowrap">
               {props.trackCount} {props.trackCount === 1 ? "song" : "songs"}
               <Show when={props.trackCount > 0}> · {props.totalDuration}</Show>
             </p>

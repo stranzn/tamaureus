@@ -1,6 +1,8 @@
 import { For, Show } from "solid-js";
 import { DotsSixVertical, X, MusicNote, PlayFill, PauseFill } from "../icons";
 import ThumbCell from "./ThumbCell";
+import { formatDuration } from "../../utils/format";
+import { onActivate } from "../../utils/keyboard";
 
 interface Props {
   tracks: any[];
@@ -28,7 +30,7 @@ export default function PlaylistTrackList(props: Props) {
         when={props.tracks.length > 0}
         fallback={
           <div class="flex-1 flex flex-col items-center justify-center text-center">
-            <MusicNote size={34} class="text-line-strong mb-3" />
+            <MusicNote size={32} class="text-line-strong mb-3" />
             <p class="text-sm text-ink-muted">No songs yet</p>
             <Show when={props.isEditing}>
               <p class="text-xs text-ink-muted mt-1">Add from your library →</p>
@@ -49,7 +51,10 @@ export default function PlaylistTrackList(props: Props) {
                   onDragOver={(e) => props.onDragOver?.(e as DragEvent, index())}
                   onDrop={() => props.onDrop?.()}
                   onclick={() => !props.isEditing && props.onPlay?.(track)}
-                  class={`group flex items-center gap-3 px-2 py-2 rounded-lg transition-all duration-150 ${
+                  role={props.isEditing ? undefined : "button"}
+                  tabIndex={props.isEditing ? undefined : 0}
+                  onKeyDown={(e) => !props.isEditing && onActivate(e, () => props.onPlay?.(track))}
+                  class={`group flex items-center gap-3 px-2 py-2 rounded-lg -outline-offset-2 transition-colors ${
                     props.isEditing
                       ? "cursor-grab active:cursor-grabbing"
                       : "cursor-pointer"
@@ -64,31 +69,31 @@ export default function PlaylistTrackList(props: Props) {
                   {/* Drag handle — edit mode only */}
                   <Show when={props.isEditing}>
                     <DotsSixVertical
-                      size={14}
+                      size={16}
                       class="text-line-strong group-hover:text-ink-muted transition-colors shrink-0"
                     />
                   </Show>
 
-                  <div class="relative w-4 h-[13px] shrink-0 flex items-center justify-end">
+                  <div class="relative w-5 h-4 shrink-0 flex items-center justify-end">
                     {/* Track number: fades out on hover (view mode) or when this track is active */}
-                    <span class={`text-[11px] tabular-nums leading-none transition-opacity duration-100 text-ink-muted ${
+                    <span class={`text-xs tabular-nums leading-none transition-opacity text-ink-muted ${
                       isActive()
                         ? "opacity-0"
-                        : !props.isEditing ? "group-hover:opacity-0" : ""
+                        : !props.isEditing ? "group-hover:opacity-0 group-focus-visible:opacity-0" : ""
                     }`}>
                       {index() + 1}
                     </span>
 
                     {/* Play/pause: fades in on hover or permanently when this track is active */}
                     <Show when={!props.isEditing}>
-                      <span class={`absolute inset-0 flex items-center justify-end transition-opacity duration-100 ${
-                        isActive() ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                      <span class={`absolute inset-0 flex items-center justify-end transition-opacity ${
+                        isActive() ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
                       }`}>
                         <Show
                           when={isThisPlaying()}
-                          fallback={<PlayFill size={11} class="text-playing" />}
+                          fallback={<PlayFill size={12} class="text-playing" />}
                         >
-                          <PauseFill size={11} class="text-playing" />
+                          <PauseFill size={12} class="text-playing" />
                         </Show>
                       </span>
                     </Show>
@@ -111,6 +116,12 @@ export default function PlaylistTrackList(props: Props) {
                     </p>
                   </div>
 
+                  <Show when={!props.isEditing && track.duration_ms > 0}>
+                    <span class="shrink-0 text-xs text-ink-muted tabular-nums">
+                      {formatDuration(track.duration_ms)}
+                    </span>
+                  </Show>
+
                   {/* Edit mode: remove button */}
                   <Show when={props.isEditing}>
                     <button
@@ -118,9 +129,11 @@ export default function PlaylistTrackList(props: Props) {
                         e.stopPropagation();
                         props.onRemove?.(track.file_path);
                       }}
-                      class="opacity-0 group-hover:opacity-100 p-1.5 rounded-md hover:bg-danger-soft text-ink-muted hover:text-danger transition-all shrink-0"
+                      aria-label={`Remove ${track.title}`}
+                      title="Remove from playlist"
+                      class="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1.5 rounded-md hover:bg-danger-soft text-ink-muted hover:text-danger transition shrink-0"
                     >
-                      <X size={13} />
+                      <X size={16} />
                     </button>
                   </Show>
                 </div>
