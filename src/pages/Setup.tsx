@@ -59,7 +59,7 @@ export default function Setup() {
       <div class="bg-panel p-6 rounded-lg border border-line w-full max-w-md">
         <button 
           onClick={chooseFolder}
-          class="bg-accent hover:bg-accent-hover text-on-accent px-6 py-2 rounded-md transition-colors"
+          class="bg-accent hover:bg-accent-hover text-on-accent px-6 py-2 rounded-lg transition-colors"
         >
           {directory() ? "Change Folder" : "Select Folder"}
         </button>
@@ -72,7 +72,7 @@ export default function Setup() {
       <button
         onClick={continueApp}
         disabled={!directory()}
-        class="mt-10 px-10 py-3 rounded-full font-bold transition-all"
+        class="mt-10 px-10 py-3 rounded-lg font-bold transition-all"
         classList={{
           "bg-accent text-on-accent hover:bg-accent-hover hover:scale-105": !!directory(),
           "bg-raised text-ink-muted cursor-not-allowed": !directory()

@@ -81,7 +81,7 @@ export default function Album() {
             <div class="flex items-end gap-7">
               <AlbumCover
                 album={loaded().album}
-                class="w-44 h-44 rounded-xl shrink-0 shadow-2xl"
+                class="w-44 h-44 rounded-lg shrink-0 shadow-2xl"
               />
 
               <div class="flex-1 min-w-0 pb-1">
@@ -98,7 +98,7 @@ export default function Album() {
                 <div class="flex items-center gap-3">
                   <button
                     onClick={handlePlay}
-                    class="flex items-center gap-2 px-6 py-2.5 rounded-full
+                    class="flex items-center gap-2 px-6 py-2.5 rounded-lg
                       bg-accent text-on-accent font-semibold text-sm
                       hover:bg-accent-hover active:scale-95 transition-all"
                   >
@@ -107,7 +107,7 @@ export default function Album() {
                   </button>
                   <button
                     onClick={handleShuffle}
-                    class="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold
+                    class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
                       text-ink-muted border border-line
                       hover:border-line-strong hover:text-ink
                       active:scale-95 transition-all"

@@ -14,7 +14,7 @@ const Volume: Component<VolumeProps> = (props) => {
     <div class="flex items-center gap-2">
       <button
         onClick={props.onToggleMute}
-        class="p-2 rounded-full text-ink-muted hover:text-ink hover:bg-raised transition-colors"
+        class="p-2 rounded-md text-ink-muted hover:text-ink hover:bg-raised transition-colors"
         aria-label={props.isMuted ? 'Unmute' : 'Mute'}
       >
         {props.isMuted || props.volume[0] === 0 ? <SpeakerX size={18} /> : <SpeakerHigh size={18} />}

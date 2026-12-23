@@ -90,7 +90,7 @@ function ToolRow(props: { tool: ToolStatus }) {
 
           <Show when={props.tool.installable && props.tool.source !== "managed"}>
             <button
-              class="rounded-full px-4 py-1.5 text-xs font-bold bg-accent text-on-accent transition-all hover:bg-accent-hover disabled:opacity-40"
+              class="rounded-lg px-4 py-1.5 text-xs font-bold bg-accent text-on-accent transition-all hover:bg-accent-hover disabled:opacity-40"
               disabled={!!ytdlpStore.state.installing}
               onClick={() => ytdlpStore.installTools([props.tool.tool])}
               title={
@@ -146,7 +146,7 @@ function SetupPanel() {
           </p>
           <Show when={missing().length > 0}>
             <button
-              class="rounded-full px-5 py-2 text-sm font-bold bg-accent text-on-accent transition-all hover:scale-105 hover:bg-accent-hover disabled:opacity-40 disabled:hover:scale-100"
+              class="rounded-lg px-5 py-2 text-sm font-bold bg-accent text-on-accent transition-all hover:scale-105 hover:bg-accent-hover disabled:opacity-40 disabled:hover:scale-100"
               disabled={!!ytdlpStore.state.installing}
               onClick={() => ytdlpStore.installTools()}
             >
@@ -164,7 +164,7 @@ function SetupPanel() {
             <span class="text-ink">{update()?.latest_version}</span>
           </p>
           <button
-            class="rounded-full px-4 py-1.5 text-xs font-bold bg-accent text-on-accent transition-all hover:bg-accent-hover disabled:opacity-40"
+            class="rounded-lg px-4 py-1.5 text-xs font-bold bg-accent text-on-accent transition-all hover:bg-accent-hover disabled:opacity-40"
             disabled={
               !!ytdlpStore.state.installing ||
               ytdlpStore.state.jobs.some((j) => j.status === "downloading")
@@ -241,7 +241,7 @@ function statusColor(status: DownloadJob["status"]): string {
 }
 
 const iconButton =
-  "p-1.5 rounded-lg text-ink-muted hover:text-ink hover:bg-raised transition-colors";
+  "p-1.5 rounded-md text-ink-muted hover:text-ink hover:bg-raised transition-colors";
 
 function JobRow(props: { job: DownloadJob; onReview: (id: string) => void }) {
   const job = () => props.job;
@@ -404,7 +404,7 @@ export default function DownloadPage() {
         )}
       </Show>
 
-      <div class="rounded-2xl bg-panel border border-line p-6 space-y-6">
+      <div class="rounded-xl bg-panel border border-line p-6 space-y-6">
         <h1 class="text-xl font-bold tracking-tight text-ink">Download</h1>
 
         <SetupPanel />
@@ -429,7 +429,7 @@ export default function DownloadPage() {
             <button
               type="submit"
               disabled={!ytdlpStore.isReady() || !input().trim()}
-              class="rounded-full px-6 py-2.5 text-sm font-bold bg-accent text-on-accent transition-all hover:scale-105 hover:bg-accent-hover disabled:opacity-40 disabled:hover:scale-100"
+              class="rounded-lg px-6 py-2.5 text-sm font-bold bg-accent text-on-accent transition-all hover:scale-105 hover:bg-accent-hover disabled:opacity-40 disabled:hover:scale-100"
             >
               Download
             </button>
@@ -444,7 +444,7 @@ export default function DownloadPage() {
       </div>
 
       <Show when={jobs().length > 0}>
-        <div class="rounded-2xl bg-panel border border-line p-6 space-y-3">
+        <div class="rounded-xl bg-panel border border-line p-6 space-y-3">
           <div class="flex items-center justify-between">
             <h2 class="text-sm text-ink font-semibold ml-1">
               Downloads

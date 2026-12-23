@@ -3,6 +3,7 @@ export interface Track {
   file_path: string;
   title: string;
   artist_name: string;
+  album_name: string | null;
   thumbnail_base64: string | null;
   thumbnail_mime: string | null;
 }

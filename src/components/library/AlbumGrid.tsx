@@ -17,7 +17,7 @@ export default function AlbumGrid(props: Props) {
             onClick={() => props.onNavigate(album.id)}
             class="flex flex-col group w-32 text-left cursor-pointer"
           >
-            <div class="w-32 h-32 rounded-xl bg-art overflow-hidden shadow-sm hover:shadow-md transition-all duration-200">
+            <div class="w-32 h-32 rounded-lg bg-art overflow-hidden shadow-sm hover:shadow-md transition-all duration-200">
               <AlbumCover
                 album={album}
                 class="w-full h-full transition-transform duration-300 group-hover:scale-105"

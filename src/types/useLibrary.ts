@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { createSignal, onCleanup, onMount } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { invoke } from "@tauri-apps/api/core";
 import { open, ask } from "@tauri-apps/plugin-dialog";
@@ -7,17 +7,17 @@ import { playerStore } from "../store/playerStore";
 import type { Track, Playlist, Album } from "../types/library";
 import { queueStore } from "../store/queueStore";
 import { deleteFilesOnRemove } from "../store/settingsStore";
-import { loadPlaylists, playlists, setPlaylists } from "../store/playlistStore";
+import { loadPlaylists, playlists, setPlaylistPinned, setPlaylists } from "../store/playlistStore";
+import { albums, loadSongs, setAlbums, setTracks, songsLoaded, tracks } from "../store/libraryStore";
+import { PushPin, PushPinSlash } from "../components/icons";
 
-export function useLibrary() {
+// visibleTracks: the songs the page shows, which is what plays when one is clicked
+export function useLibrary(visibleTracks: () => Track[] = tracks) {
   const { currentPath, isPlaying, pauseAudio, resumeAudio } =
     playerStore;
   const navigate = useNavigate();
   const { Modal, openModal } = musicUpload();
 
-  const [tracks, setTracks] = createSignal<Track[]>([]);
-  const [albums, setAlbums] = createSignal<Album[]>([]);
-  const [searchQuery, setSearchQuery] = createSignal("");
   const [viewMode, setViewMode] = createSignal<"grid" | "list">("grid");
   const [currentUploadPath, setCurrentUploadPath] = createSignal("");
   const [meta, setMeta] = createSignal({
@@ -50,12 +50,6 @@ export function useLibrary() {
     playlist: null as Playlist | null,
   });
 
-  const filteredTracks = createMemo(() =>
-    tracks().filter((t) =>
-      t.title?.toLowerCase().includes(searchQuery().toLowerCase()),
-    ),
-  );
-
   const handleGlobalClick = () => {
     if (contextMenu().show) setContextMenu({ ...contextMenu(), show: false });
     if (playlistContextMenu().show)
@@ -65,22 +59,10 @@ export function useLibrary() {
   onMount(() => document.addEventListener("click", handleGlobalClick));
   onCleanup(() => document.removeEventListener("click", handleGlobalClick));
 
-  // songs and albums change together: an album exists as long as it has songs
-  const refreshSongs = async () => {
-    try {
-      const [trackData, albumData] = await Promise.all([
-        invoke<Track[]>("get_tracks_with_names"),
-        invoke<Album[]>("get_albums"),
-      ]);
-      setTracks(trackData);
-      setAlbums(albumData);
-    } catch (err) {
-      console.error("Failed to load songs:", err);
-    }
-  };
-
   // playlists are loaded by the menu, which is always there next to this page
-  onMount(refreshSongs);
+  onMount(() => {
+    if (!songsLoaded()) loadSongs();
+  });
 
   const handleContextMenu = (e: MouseEvent, track: Track) => {
     e.preventDefault();
@@ -142,6 +124,14 @@ export function useLibrary() {
         console.error("Failed to delete playlist:", err);
       }
     }
+  };
+
+  const playlistActions = () => {
+    const playlist = playlistContextMenu().playlist;
+    if (!playlist) return [];
+    return playlist.pin_position === null
+      ? [{ label: "Pin to sidebar", icon: PushPin, onClick: () => setPlaylistPinned(playlist.id, true) }]
+      : [{ label: "Unpin", icon: PushPinSlash, onClick: () => setPlaylistPinned(playlist.id, false) }];
   };
 
   async function selectAudioFiles() {
@@ -207,7 +197,7 @@ export function useLibrary() {
       isPlaying() ? pauseAudio() : resumeAudio();
       return;
     }
-    const visible = filteredTracks();
+    const visible = visibleTracks();
     const index = visible.findIndex((t) => t.id === track.id);
     queueStore.playTracks(
       visible.map((t) => t.id),
@@ -230,12 +220,8 @@ export function useLibrary() {
     tracks,
     playlists,
     albums,
-    refreshSongs,
-    searchQuery,
-    setSearchQuery,
     viewMode,
     setViewMode,
-    filteredTracks,
     contextMenu,
     setContextMenu,
     playlistContextMenu,
@@ -248,6 +234,7 @@ export function useLibrary() {
     handlePlaylistContextMenu,
     handleDelete,
     handleDeletePlaylist,
+    playlistActions,
     handleTrackClick,
     playTrackNext,
     addTrackToQueue,

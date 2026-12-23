@@ -18,7 +18,7 @@ export default function PlaylistGrid(props: Props) {
             <div
               onClick={() => props.onNavigate(playlist.id)}
               onContextMenu={(e) => props.onContextMenu(e, playlist)}
-              class="w-32 h-32 rounded-xl bg-art overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200"
+              class="w-32 h-32 rounded-lg bg-art overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200"
             >
               <PlaylistCover
                 coverUrl={playlist.cover_url ?? null}

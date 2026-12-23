@@ -1,7 +1,9 @@
-import { createSignal, onMount, onCleanup, Show } from "solid-js";
+import { createSignal, onMount, onCleanup, Show, type ParentProps } from "solid-js";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import appIcon from "../../src-tauri/icons/64x64.png";
 
-export default function TitleBar() {
+// children: what goes in the middle
+export default function TitleBar(props: ParentProps) {
   const appWindow = getCurrentWindow();
   const [isMaximized, setIsMaximized] = createSignal(false);
 
@@ -16,20 +18,26 @@ export default function TitleBar() {
   });
 
   return (
-    <div class="relative flex h-9 shrink-0 items-center border-b border-line bg-canvas select-none">
-      
+    // z-40 keeps the search results above the page
+    <div
+      class="relative z-40 grid h-12 shrink-0 grid-cols-[1fr_minmax(0,28rem)_1fr] items-center
+        border-b border-line bg-canvas select-none"
+    >
       {/* 1. Dedicated Drag Region spanning the background */}
       <div data-tauri-drag-region class="absolute inset-0" />
 
-      {/* Title Text */}
-      <span class="pointer-events-none absolute inset-x-0 text-center text-xs font-semibold text-ink-muted">
-        Tamaureus
-      </span>
+      {/* App name */}
+      <div class="pointer-events-none flex items-center gap-2 pl-3">
+        <img src={appIcon} alt="" class="size-7" />
+        <span class="text-sm font-semibold text-ink">Tamaureus</span>
+      </div>
+
+      <div class="relative z-10 empty:pointer-events-none">{props.children}</div>
 
       {/* 2. Buttons container with relative positioning and z-10 to sit ON TOP of the drag region */}
-      <div class="relative z-10 ml-auto flex items-center gap-0.5 pr-1.5">
+      <div class="relative z-10 flex items-center gap-0.5 justify-self-end pr-2">
         <button
-          class="flex h-7 w-8 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
+          class="flex h-8 w-9 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
           onClick={() => appWindow.minimize()}
           title="Minimize"
         >
@@ -39,7 +47,7 @@ export default function TitleBar() {
         </button>
 
         <button
-          class="flex h-7 w-8 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
+          class="flex h-8 w-9 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
           onClick={() => appWindow.toggleMaximize()}
           title={isMaximized() ? "Restore" : "Maximize"}
         >
@@ -59,7 +67,7 @@ export default function TitleBar() {
         </button>
 
         <button
-          class="flex h-7 w-8 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-danger hover:text-on-status"
+          class="flex h-8 w-9 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-danger hover:text-on-status"
           onClick={() => appWindow.close()}
           title="Close"
         >
