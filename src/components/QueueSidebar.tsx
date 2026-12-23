@@ -59,7 +59,7 @@ export default function QueueSidebar() {
       <div class="flex flex-col h-full w-[360px] shrink-0 border-l border-line overflow-hidden bg-canvas">
         {/* Header */}
         <div class="flex items-center justify-between px-4 py-3 border-b border-line shrink-0">
-          <h2 class="text-sm font-semibold tracking-wide text-ink">Queue</h2>
+          <h2 class="text-sm font-semibold text-ink">Queue</h2>
           <div class="flex items-center gap-1">
             <button
               class={`${headerButton} ${shuffleEnabled() ? active : inactive}`}
@@ -102,7 +102,7 @@ export default function QueueSidebar() {
           {/* Now playing */}
           <Show when={currentTrack()}>
             <div class="mb-4">
-              <p class="text-xs font-medium text-ink-muted uppercase tracking-wide px-2 mb-2">
+              <p class="text-xs font-semibold text-ink px-2 mb-2">
                 Now playing
               </p>
               <TrackRow track={currentTrack()!} active />
@@ -112,7 +112,7 @@ export default function QueueSidebar() {
           {/* Up next, in play order */}
           <Show when={upcoming().length > 0}>
             <div class="flex items-baseline justify-between px-2 mb-2">
-              <p class="text-xs font-medium text-ink-muted uppercase tracking-wide">
+              <p class="text-xs font-semibold text-ink">
                 Next up
               </p>
               <p class="text-[11px] text-ink-muted">
@@ -182,7 +182,7 @@ export default function QueueSidebar() {
           {/* History, most recent first */}
           <Show when={history().length > 0}>
             <details class="mt-4 group">
-              <summary class="text-xs font-medium text-ink-muted uppercase tracking-wide px-2 mb-2 cursor-pointer select-none list-none">
+              <summary class="text-xs font-semibold text-ink px-2 mb-2 cursor-pointer select-none list-none">
                 Previously played ({history().length})
               </summary>
               <div class="flex flex-col mt-1">

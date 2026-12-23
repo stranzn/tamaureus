@@ -1,1 +1,7 @@
 * text eol=lf
+
+# never convert line endings in fonts, it corrupts them
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary

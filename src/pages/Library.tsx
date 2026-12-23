@@ -76,7 +76,7 @@ export default function Library() {
 
       {/* ── Playlists ─────────────────────────────────────────── */}
       <div class="flex items-center justify-between mt-10 mb-3">
-        <p class="text-xs font-semibold uppercase tracking-widest text-ink-muted">Playlists</p>
+        <p class="text-base font-semibold text-ink">Playlists</p>
         <button
           onClick={createPlaylist}
           class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors duration-150"
@@ -99,7 +99,7 @@ export default function Library() {
 
       {/* ── Albums ────────────────────────────────────────────── */}
       {/* no "New" button: albums come from the songs themselves */}
-      <p class="mt-12 mb-3 text-xs font-semibold uppercase tracking-widest text-ink-muted">Albums</p>
+      <p class="mt-12 mb-3 text-base font-semibold text-ink">Albums</p>
 
       <Show
         when={albums().length > 0}
@@ -110,7 +110,7 @@ export default function Library() {
 
       {/* ── Songs ─────────────────────────────────────────────── */}
       <div class="flex items-center justify-between mt-12 mb-3">
-        <p class="text-xs font-semibold uppercase tracking-widest text-ink-muted">Songs</p>
+        <p class="text-base font-semibold text-ink">Songs</p>
 
         <div class="flex items-center gap-3">
           {/* View mode toggle — scoped to songs only, playlists are always grid */}

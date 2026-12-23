@@ -66,8 +66,8 @@ function ToolRow(props: { tool: ToolStatus }) {
           <p class="text-sm text-ink font-medium">
             {props.tool.label}
             <Show when={!props.tool.required}>
-              <span class="ml-2 text-[10px] uppercase tracking-wider text-ink-muted">
-                recommended
+              <span class="ml-2 text-xs text-ink-muted">
+                Recommended
               </span>
             </Show>
           </p>
@@ -179,7 +179,7 @@ function SetupPanel() {
 
       <Show when={ready()}>
         <button
-          class="flex items-center gap-1 text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1 hover:text-ink transition-colors"
+          class="flex items-center gap-1 text-sm text-ink-muted font-semibold ml-1 hover:text-ink transition-colors"
           onClick={() => setExpanded(!expanded())}
         >
           Components
@@ -410,7 +410,7 @@ export default function DownloadPage() {
         <SetupPanel />
 
         <form onSubmit={handleSubmit} class="space-y-1">
-          <label class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
+          <label class="text-xs text-ink font-semibold ml-1">
             Link
           </label>
           <div class="flex gap-2">
@@ -446,7 +446,7 @@ export default function DownloadPage() {
       <Show when={jobs().length > 0}>
         <div class="rounded-2xl bg-panel border border-line p-6 space-y-3">
           <div class="flex items-center justify-between">
-            <h2 class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
+            <h2 class="text-sm text-ink font-semibold ml-1">
               Downloads
               <Show when={readyCount() > 0}>
                 <span class="ml-2 text-warning">{readyCount()} waiting for review</span>

@@ -22,7 +22,7 @@ export default function TitleBar() {
       <div data-tauri-drag-region class="absolute inset-0" />
 
       {/* Title Text */}
-      <span class="pointer-events-none absolute inset-x-0 text-center text-[10px] font-semibold tracking-[0.22em] uppercase text-ink-muted">
+      <span class="pointer-events-none absolute inset-x-0 text-center text-xs font-semibold text-ink-muted">
         Tamaureus
       </span>
 
