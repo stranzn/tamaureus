@@ -30,7 +30,7 @@ export default function ArtistInput(props: Props) {
   return (
     <>
       <div
-        class="flex flex-wrap items-center gap-1.5 w-full rounded-lg bg-field border border-line-strong px-2.5 py-2 text-sm text-ink focus-within:border-accent transition-colors duration-300"
+        class="flex flex-wrap items-center gap-1.5 w-full rounded-lg bg-field border border-line-strong px-2.5 py-2 text-sm text-ink focus-within:border-accent transition-colors"
       >
         <For each={props.artists}>
           {(artist, index) => (
@@ -40,7 +40,7 @@ export default function ArtistInput(props: Props) {
                 type="button"
                 onClick={() => props.onRemove(index())}
                 aria-label={`Remove ${artist.name}`}
-                class="shrink-0 rounded p-0.5 opacity-60 hover:opacity-100 transition-opacity"
+                class="shrink-0 rounded-md p-0.5 opacity-60 hover:opacity-100 transition-opacity"
               >
                 <X size={12} />
               </button>
@@ -55,7 +55,7 @@ export default function ArtistInput(props: Props) {
           onInput={(e) => props.onDraftChange(e.currentTarget.value)}
           onKeyDown={onKeyDown}
           onBlur={() => props.onCommit()}
-          placeholder={props.artists.length > 0 ? "Add another..." : "Add artist..."}
+          placeholder={props.artists.length > 0 ? "Add another" : "Artist"}
           class="flex-1 min-w-28 bg-transparent px-1.5 py-1 focus:outline-none"
         />
         <datalist id="library-artists">
@@ -66,13 +66,13 @@ export default function ArtistInput(props: Props) {
       <For each={props.artists}>
         {(artist, index) => (
           <Show when={artist.parts.length > 1}>
-            <p class="ml-1 pt-1 text-xs text-ink-muted wrap-anywhere">
+            <p class="pt-1 text-xs text-ink-muted wrap-anywhere">
               Is "{artist.name}" {artist.parts.length} artists?{" "}
               <button
                 type="button"
                 onClick={() => props.onSplit(index())}
                 title={artist.parts.join(" · ")}
-                class="font-bold text-accent underline underline-offset-2 hover:text-accent-hover"
+                class="font-semibold text-accent underline underline-offset-2 hover:text-accent-hover"
               >
                 Split
               </button>
