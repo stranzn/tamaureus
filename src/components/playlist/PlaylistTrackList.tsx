@@ -118,7 +118,7 @@ export default function PlaylistTrackList(props: Props) {
                         e.stopPropagation();
                         props.onRemove?.(track.file_path);
                       }}
-                      class="opacity-0 group-hover:opacity-100 p-1.5 rounded-full hover:bg-danger-soft text-ink-muted hover:text-danger transition-all shrink-0"
+                      class="opacity-0 group-hover:opacity-100 p-1.5 rounded-md hover:bg-danger-soft text-ink-muted hover:text-danger transition-all shrink-0"
                     >
                       <X size={13} />
                     </button>

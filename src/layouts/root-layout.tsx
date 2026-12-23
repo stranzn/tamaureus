@@ -3,6 +3,8 @@ import { useLocation } from "@solidjs/router";
 import Menu from "../components/menu";
 import Player from "../components/player";
 import QueueSidebar from "../components/QueueSidebar";
+import SearchBar from "../components/search-bar";
+import TitleBar from "../components/title-bar";
 import { mountTheme } from "../components/theme-toggle";
 import "./index.css";
 
@@ -16,7 +18,13 @@ const RootLayout: ParentComponent = (props) => {
 
     return (
         <div class="h-screen flex flex-col overflow-hidden">
-            
+            {/* here and not in App, as the search opens pages and needs the router for it */}
+            <TitleBar>
+                <Show when={!isSetup()}>
+                    <SearchBar />
+                </Show>
+            </TitleBar>
+
             <div class="flex flex-1 flex-row transition-colors duration-300 overflow-hidden">
                 {/* 1. Hide the Menu if we are in Setup */}
                 <Show when={!isSetup()}>

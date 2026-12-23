@@ -39,6 +39,7 @@ const Download = lazy(() => import("./pages/Download"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Playlist = lazy(() => import("./pages/Playlist"));
 const Album = lazy(() => import("./pages/Album"));
+const Search = lazy(() => import("./pages/Search"));
 const Setup = lazy(() => import("./pages/Setup"));
 
 const AppContent: Component = () => {
@@ -62,10 +63,12 @@ const AppContent: Component = () => {
 
   return (
     <div class="flex h-screen flex-col overflow-hidden">
-      <TitleBar />
       <Show
         fallback={
-          <div class="flex flex-1 items-center justify-center">Loading...</div>
+          <>
+            <TitleBar />
+            <div class="flex flex-1 items-center justify-center">Loading...</div>
+          </>
         }
         when={isReady()}
       >
@@ -93,6 +96,12 @@ const AppContent: Component = () => {
             path="/settings"
             component={() =>
               hasMusicDir() ? <Settings /> : <Navigate href="/setup" />
+            }
+          />
+          <Route
+            path="/search"
+            component={() =>
+              hasMusicDir() ? <Search /> : <Navigate href="/setup" />
             }
           />
           <Route

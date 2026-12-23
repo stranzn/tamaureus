@@ -76,7 +76,7 @@ export default function ThemeToggle() {
           onChange={(e) => setTheme(e.currentTarget.value as ThemeValue)}
           class="
             appearance-none cursor-pointer w-full
-            p-2 pr-10 rounded-md 
+            p-2 pr-10 rounded-lg 
             bg-field 
             text-ink 
             border border-line-strong hover:border-ink-muted

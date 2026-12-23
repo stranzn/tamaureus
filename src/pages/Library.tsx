@@ -1,13 +1,10 @@
 import { Show } from "solid-js";
 import {
-  MagnifyingGlass,
   Plus,
   SquaresFour,
   ListBullets,
   Queue,
   ListPlus,
-  PushPin,
-  PushPinSlash,
 } from "../components/icons";
 import ContextMenu from "../components/context-menu";
 import PlaylistGrid from "../components/library/PlaylistGrid";
@@ -15,30 +12,20 @@ import AlbumGrid from "../components/library/AlbumGrid";
 import TrackGrid from "../components/library/TrackGrid";
 import TrackList from "../components/library/TrackList";
 import { useLibrary } from "../types/useLibrary";
-import { setPlaylistPinned } from "../store/playlistStore";
 
 export default function Library() {
   const {
-    playlists, albums, refreshSongs, filteredTracks,
-    searchQuery, setSearchQuery,
+    playlists, albums, tracks,
     viewMode, setViewMode,
     currentPath, isPlaying,
     contextMenu, setContextMenu,
     playlistContextMenu, setPlaylistContextMenu,
     handleContextMenu, handlePlaylistContextMenu,
-    handleDelete, handleDeletePlaylist,
+    handleDelete, handleDeletePlaylist, playlistActions,
     handleTrackClick, playTrackNext, addTrackToQueue, selectAudioFiles, createPlaylist,
     Modal, currentUploadPath, meta,
     navigate,
   } = useLibrary();
-
-  const pinAction = () => {
-    const playlist = playlistContextMenu().playlist;
-    if (!playlist) return [];
-    return playlist.pin_position === null
-      ? [{ label: "Pin to sidebar", icon: PushPin, onClick: () => setPlaylistPinned(playlist.id, true) }]
-      : [{ label: "Unpin", icon: PushPinSlash, onClick: () => setPlaylistPinned(playlist.id, false) }];
-  };
 
   // Segmented control button class — active state lifts to card bg, inactive is muted
   const toggleBtnClass = (mode: "grid" | "list") =>
@@ -54,28 +41,8 @@ export default function Library() {
       {/* Header */}
       <h1 class="text-ink text-2xl font-bold">Library</h1>
 
-      {/* Search Bar */}
-      <div class="relative mt-5">
-        <MagnifyingGlass
-          size={14}
-          class="absolute left-3 top-1/2 -translate-y-1/2
-            text-ink-muted pointer-events-none"
-        />
-        <input
-          type="text"
-          placeholder="Search songs..."
-          class="w-full bg-field border border-line-strong
-            rounded-lg pl-9 pr-4 py-2.5 text-sm text-ink
-            
-            focus:outline-none focus:border-accent
-            transition-colors"
-          value={searchQuery()}
-          onInput={(e) => setSearchQuery(e.currentTarget.value)}
-        />
-      </div>
-
       {/* ── Playlists ─────────────────────────────────────────── */}
-      <div class="flex items-center justify-between mt-10 mb-3">
+      <div class="flex items-center justify-between mt-8 mb-3">
         <p class="text-base font-semibold text-ink">Playlists</p>
         <button
           onClick={createPlaylist}
@@ -134,17 +101,13 @@ export default function Library() {
       </div>
 
       <Show
-        when={filteredTracks().length > 0}
-        fallback={
-          <p class="text-sm text-ink-muted">
-            {searchQuery() ? "No songs match your search." : "No songs yet."}
-          </p>
-        }
+        when={tracks().length > 0}
+        fallback={<p class="text-sm text-ink-muted">No songs yet.</p>}
       >
         {/* ── Grid view ── */}
         <Show when={viewMode() === "grid"}>
           <TrackGrid
-            tracks={filteredTracks()}
+            tracks={tracks()}
             currentPath={currentPath}
             isPlaying={isPlaying}
             onTrackClick={handleTrackClick}
@@ -155,7 +118,7 @@ export default function Library() {
         {/* ── List view ── */}
         <Show when={viewMode() === "list"}>
           <TrackList
-            tracks={filteredTracks()}
+            tracks={tracks()}
             currentPath={currentPath}
             isPlaying={isPlaying}
             onTrackClick={handleTrackClick}
@@ -185,7 +148,7 @@ export default function Library() {
         y={playlistContextMenu().y}
         title={playlistContextMenu().playlist?.name}
         deleteLabel="Delete Playlist"
-        actions={pinAction()}
+        actions={playlistActions()}
         onClose={() => setPlaylistContextMenu({ ...playlistContextMenu(), show: false })}
         onDelete={handleDeletePlaylist}
       />
@@ -200,7 +163,6 @@ export default function Library() {
         albumArtists={meta().albumArtists}
         trackNumber={meta().trackNumber}
         discNumber={meta().discNumber}
-        onConfirmed={refreshSongs}
         fileFormat={meta().fileFormat}
         fileSize={meta().fileSize}
         durationMs={meta().duration}

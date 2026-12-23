@@ -8,6 +8,7 @@ import {
   createEffect,
 } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
+import { loadSongs } from "../../store/libraryStore";
 import type { AlbumMatch, ArtistCredit } from "../../types/library";
 import ArtistInput from "./ArtistInput";
 import WrappingInput from "./WrappingInput";
@@ -251,6 +252,7 @@ export function musicUpload() {
             { extracted: payload },
           );
 
+          loadSongs();
           props.onConfirmed?.(result);
           closeModal();
         } catch (err) {
@@ -287,6 +289,7 @@ export function musicUpload() {
         };
 
         const id = await invoke("add_track", { track: payload });
+        loadSongs();
         props.onConfirmed?.({ id: id as number, duplicate: false });
         closeModal();
       } catch (err) {
@@ -455,7 +458,7 @@ export function musicUpload() {
             <div
               onClick={(e) => e.stopPropagation()}
               class={`
-                w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl 
+                w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl 
                 bg-canvas text-ink shadow-2xl 
                 border border-line
                 md:grid md:grid-cols-[280px_minmax(0,1fr)]
@@ -559,7 +562,7 @@ export function musicUpload() {
                   <button
                     onClick={handleCancel}
                     disabled={saving()}
-                    class="rounded-full px-6 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
+                    class="rounded-lg px-6 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
                   >
                     {isDownload() ? "Discard" : "Cancel"}
                   </button>
@@ -567,7 +570,7 @@ export function musicUpload() {
                   <button
                     onClick={saveTrack}
                     disabled={saving()}
-                    class="rounded-full px-8 py-2.5 text-sm font-bold bg-accent text-on-accent
+                    class="rounded-lg px-8 py-2.5 text-sm font-bold bg-accent text-on-accent
                       transition-all hover:scale-105 hover:bg-accent-hover"
                   >
                     {isDownload()

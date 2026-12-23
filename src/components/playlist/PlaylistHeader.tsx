@@ -55,7 +55,7 @@ export default function PlaylistHeader(props: Props) {
             <button
               onclick={props.onTogglePin}
               title={props.isPinned ? "Remove from the sidebar" : "Show in the sidebar"}
-              class="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm
+              class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm
                 text-ink-muted hover:text-ink
                 border border-line hover:border-line-strong
                 transition-all"
@@ -67,7 +67,7 @@ export default function PlaylistHeader(props: Props) {
             </button>
             <button
               onclick={props.onEdit}
-              class="flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm
+              class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm
                 text-ink-muted hover:text-ink
                 border border-line hover:border-line-strong
                 transition-all"
@@ -80,7 +80,7 @@ export default function PlaylistHeader(props: Props) {
           <Show when={props.isEditing}>
             <button
               onclick={props.onCancel}
-              class="px-4 py-1.5 rounded-full text-sm
+              class="px-4 py-1.5 rounded-lg text-sm
                 text-ink-muted hover:text-ink
                 hover:bg-raised transition-all"
             >
@@ -89,7 +89,7 @@ export default function PlaylistHeader(props: Props) {
             <button
               disabled={props.isSaving}
               onclick={props.onSave}
-              class={`flex items-center gap-1.5 px-5 py-1.5 rounded-full text-sm font-semibold transition-all duration-200 ${
+              class={`flex items-center gap-1.5 px-5 py-1.5 rounded-lg text-sm font-semibold transition-all duration-200 ${
                 props.saveSuccess
                   ? "bg-success text-on-status"
                   : "bg-accent text-on-accent hover:bg-accent-hover active:scale-95"
@@ -110,7 +110,7 @@ export default function PlaylistHeader(props: Props) {
           type="button"
           onclick={props.onCoverClick}
           disabled={!props.isEditing}
-          class={`relative w-44 h-44 rounded-xl overflow-hidden shrink-0 group shadow-cover ${
+          class={`relative w-44 h-44 rounded-lg overflow-hidden shrink-0 group shadow-cover ${
             props.isEditing ? "cursor-pointer" : "cursor-default"
           }`}
           style="padding: 0; border: none; background: none;"
@@ -199,7 +199,7 @@ export default function PlaylistHeader(props: Props) {
             <Show when={!props.isEditing && props.trackCount > 0}>
               <button
                 onclick={props.onPlay}
-                class="flex items-center gap-2 px-6 py-2.5 rounded-full
+                class="flex items-center gap-2 px-6 py-2.5 rounded-lg
                   bg-accent text-on-accent font-semibold text-sm
                   hover:bg-accent-hover active:scale-95 transition-all"
               >
@@ -209,7 +209,7 @@ export default function PlaylistHeader(props: Props) {
 
               <button
                 onclick={props.onShuffle}
-                class="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold
+                class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
                   text-ink-muted border border-line
                   hover:border-line-strong hover:text-ink
                   active:scale-95 transition-all"
