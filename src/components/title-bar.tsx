@@ -28,7 +28,12 @@ export default function TitleBar(props: ParentProps) {
 
       {/* App name */}
       <div class="pointer-events-none flex items-center gap-2 pl-3">
-        <img src={appIcon} alt="" class="size-7" />
+        {/* its pale parts need something dark behind them in the light theme */}
+        <img
+          src={appIcon}
+          alt=""
+          class="size-7 rounded-md [html:not(.dark,.midnight)_&]:bg-ink"
+        />
         <span class="text-sm font-semibold text-ink">Tamaureus</span>
       </div>
 
@@ -37,7 +42,7 @@ export default function TitleBar(props: ParentProps) {
       {/* 2. Buttons container with relative positioning and z-10 to sit ON TOP of the drag region */}
       <div class="relative z-10 flex items-center gap-0.5 justify-self-end pr-2">
         <button
-          class="flex h-8 w-9 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
+          class="flex h-8 w-9 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-raised hover:text-ink"
           onClick={() => appWindow.minimize()}
           title="Minimize"
         >
@@ -47,7 +52,7 @@ export default function TitleBar(props: ParentProps) {
         </button>
 
         <button
-          class="flex h-8 w-9 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-raised hover:text-ink"
+          class="flex h-8 w-9 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-raised hover:text-ink"
           onClick={() => appWindow.toggleMaximize()}
           title={isMaximized() ? "Restore" : "Maximize"}
         >
@@ -67,7 +72,7 @@ export default function TitleBar(props: ParentProps) {
         </button>
 
         <button
-          class="flex h-8 w-9 items-center justify-center rounded text-ink-muted transition-colors duration-[120ms] hover:bg-danger hover:text-on-status"
+          class="flex h-8 w-9 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-danger hover:text-on-status"
           onClick={() => appWindow.close()}
           title="Close"
         >
