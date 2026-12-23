@@ -67,8 +67,15 @@
   /* the same in every theme: covers don't change with it */
   --color-overlay:      rgb(0 0 0 / 0.55);
   --color-on-overlay:   #ffffff;
+}
 
-  --shadow-cover: 0 16px 36px -12px rgb(19 27 46 / 0.35);
+/* outside @theme, as Tailwind would copy it into its class and ignore the other themes */
+:root {
+  --cover-shadow: 0 16px 36px -12px rgb(19 27 46 / 0.35);
+}
+
+@utility shadow-cover {
+  box-shadow: var(--cover-shadow);
 }
 
 /* ─── Dark: green, playing in amber ──────────────────────────────────────── */
@@ -100,7 +107,7 @@
   --color-danger-soft:  #3d1e1d;
   --color-on-status:    #140b0a;
 
-  --shadow-cover: 0 20px 48px -12px rgb(0 0 0 / 0.65);
+  --cover-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.65);
 }
 
 /* ─── Midnight: violet, playing in pink ──────────────────────────────────── */
@@ -132,7 +139,7 @@
   --color-danger-soft:  #42202a;
   --color-on-status:    #1d0a08;
 
-  --shadow-cover: 0 20px 48px -12px rgb(4 2 14 / 0.75);
+  --cover-shadow: 0 20px 48px -12px rgb(4 2 14 / 0.75);
 }
 
 /* ─── What the browser draws itself ──────────────────────────────────────── */
