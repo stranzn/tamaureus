@@ -3,9 +3,9 @@ import { CaretDown } from "./icons";
 
 // 1. CONFIGURATION
 const THEME_OPTIONS = [
-  { value: "system", label: "System Default" },
-  { value: "light", label: "Light Mode" },
-  { value: "dark", label: "Dark Mode" },
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
   { value: "midnight", label: "Midnight" },
 ] as const;
 
@@ -67,21 +67,27 @@ export default function ThemeToggle() {
   });
 
   return (
-    <div class="pt-10"> 
-      
-      {/* 2. Component Container: Keeps the SVG anchored to the Select */}
-      <div class="relative inline-block">
+    <label class="flex items-center justify-between gap-4 py-3 cursor-pointer">
+      <span class="flex flex-col gap-0.5">
+        <span class="text-sm font-medium text-ink">Theme</span>
+        <span class="text-xs text-ink-muted">
+          System follows the light or dark setting of your computer
+        </span>
+      </span>
+
+      {/* keeps the arrow on the select */}
+      <div class="relative shrink-0">
         <select
           value={theme()}
           onChange={(e) => setTheme(e.currentTarget.value as ThemeValue)}
           class="
-            appearance-none cursor-pointer w-full
-            p-2 pr-10 rounded-lg 
+            appearance-none cursor-pointer w-36 h-8
+            pl-3 pr-9 rounded-lg text-sm
             bg-field 
             text-ink 
             border border-line-strong hover:border-ink-muted
             focus:ring-2 focus:ring-accent focus:outline-none
-            transition-colors duration-300
+            transition-colors
           "
         >
           <For each={THEME_OPTIONS}>
@@ -89,13 +95,11 @@ export default function ThemeToggle() {
           </For>
         </select>
         
-        {/* 3. The Icon: Stays pinned to the right edge of the Select */}
-        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-ink">
+        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted">
           <CaretDown size={16} />
         </div>
       </div>
-
-    </div>
+    </label>
   );
 }
 
