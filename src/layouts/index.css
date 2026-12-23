@@ -2,6 +2,29 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ─── Font ───────────────────────────────────────────────────────────────── */
+/* variable fonts: one file has every weight */
+@font-face {
+  font-family: 'Exo 2';
+  src: url('../assets/fonts/exo-2/Exo2-VariableFont_wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Exo 2';
+  src: url('../assets/fonts/exo-2/Exo2-Italic-VariableFont_wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: block;
+}
+
+/* Tailwind uses font-sans for the whole page; the rest are for letters Exo 2 doesn't have */
+@theme {
+  --font-sans: 'Exo 2', ui-sans-serif, system-ui, sans-serif;
+}
+
 /* ─── Colours ────────────────────────────────────────────────────────────────
 
    Named after what they're for, not what they look like. Use them as Tailwind

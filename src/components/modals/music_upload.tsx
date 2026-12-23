@@ -511,7 +511,7 @@ export function musicUpload() {
                   </h2>
 
                   <div class="group space-y-1">
-                    <label class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
+                    <label class="text-xs text-ink font-semibold ml-1">
                       Title
                     </label>
                     <WrappingInput
@@ -523,7 +523,7 @@ export function musicUpload() {
                   </div>
 
                   <div class="space-y-1">
-                    <label class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
+                    <label class="text-xs text-ink font-semibold ml-1">
                       Artist
                     </label>
                     <ArtistInput
@@ -537,7 +537,7 @@ export function musicUpload() {
                   </div>
 
                   <div class="space-y-1">
-                    <label class="text-[10px] uppercase tracking-wider text-ink-muted font-bold ml-1">
+                    <label class="text-xs text-ink font-semibold ml-1">
                       Album
                     </label>
                     <WrappingInput

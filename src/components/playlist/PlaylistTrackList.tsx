@@ -19,7 +19,7 @@ export default function PlaylistTrackList(props: Props) {
   return (
     <div class="flex-1 flex flex-col min-h-0 px-5 py-4 overflow-hidden">
       <Show when={props.isEditing}>
-        <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted mb-3 shrink-0">
+        <p class="text-sm font-semibold text-ink mb-3 shrink-0">
           In this playlist
         </p>
       </Show>

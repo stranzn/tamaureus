@@ -147,7 +147,7 @@ export default function PlaylistHeader(props: Props) {
 
         {/* Metadata */}
         <div class="flex-1 min-w-0 pb-1">
-          <p class="text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted mb-3">
+          <p class="text-sm font-semibold text-ink-muted mb-3">
             Playlist
           </p>
 
