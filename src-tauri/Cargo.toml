@@ -19,7 +19,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2.4.2"
 
 serde = { version = "1", features = ["derive"] }
@@ -39,6 +38,10 @@ sha2 = "0.11"
 hex = "0.4"
 flate2 = "1.1.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+# same version as tauri uses, so the window handle has the same type
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }
 
 [dev-dependencies]
 tokio = { version = "1.40", features = ["macros", "rt"] }

@@ -432,7 +432,7 @@ export function musicUpload() {
         <Show when={open()}>
           <div
             onClick={handleDismiss}
-            class="fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md transition-opacity"
+            class="window-corners fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md transition-opacity"
           >
             <div
               onClick={(e) => e.stopPropagation()}

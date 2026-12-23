@@ -98,10 +98,12 @@ impl Default for AppQueue {
 impl AppQueue {
     // ---- read ----
 
+    #[cfg(test)]
     pub fn items(&self) -> &[QueueEntry] {
         &self.items
     }
 
+    #[cfg(test)]
     pub fn current(&self) -> Option<usize> {
         self.current
     }

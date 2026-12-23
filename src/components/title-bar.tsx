@@ -9,6 +9,8 @@ export default function TitleBar(props: ParentProps) {
 
   async function syncMaximized() {
     setIsMaximized(await appWindow.isMaximized());
+    // a window that fills the screen has square corners
+    document.documentElement.classList.toggle("maximized", isMaximized());
   }
 
   onMount(async () => {

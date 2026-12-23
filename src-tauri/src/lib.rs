@@ -25,11 +25,47 @@ fn get_db_path(app: &tauri::AppHandle) -> String {
     format!("sqlite://{}?mode=rwc", path.display())
 }
 
+/// Windows 11 rounds windows by 8px; the small variant is 4px, like the rest of the UI.
+/// On Linux the page rounds itself, see "Window corners" in index.css
+#[cfg(windows)]
+fn use_small_window_corners(window: &tauri::WebviewWindow) {
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUNDSMALL,
+    };
+
+    let Ok(hwnd) = window.hwnd() else { return };
+    let corners = DWMWCP_ROUNDSMALL;
+
+    // fails on Windows 10, which has square windows anyway
+    let _ = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corners as *const _ as *const std::ffi::c_void,
+            std::mem::size_of_val(&corners) as u32,
+        )
+    };
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+
+    // the corners the page rounds off have to show what's behind the window
+    #[cfg(target_os = "linux")]
+    for window in &mut context.config_mut().app.windows {
+        window.transparent = true;
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                use_small_window_corners(&window);
+            }
+
             let db_url = get_db_path(&app.handle());
 
             let connect_options = SqliteConnectOptions::from_str(&db_url)?
@@ -140,6 +176,6 @@ pub fn run() {
             utils::download_track::confirm_track_import,
             utils::download_track::discard_pending_download,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error running tauri application");
 }
