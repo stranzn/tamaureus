@@ -74,19 +74,19 @@ export default function Album() {
 
       <div class="relative px-6 pt-5 pb-6 shrink-0">
         <button
-          onClick={() => navigate("/")}
+          onClick={() => navigate(-1)}
           class="flex items-center gap-1.5 mb-6 text-xs text-ink/80
             hover:text-ink transition-colors"
         >
-          <ArrowLeft size={14} />
-          Back to Library
+          <ArrowLeft size={16} />
+          Back
         </button>
 
         <Show
           when={data()}
           fallback={
             <p class="text-sm text-ink/80">
-              {data.loading ? "Loading…" : "This album no longer exists."}
+              {data.loading ? "Loading…" : "This album no longer exists"}
             </p>
           }
         >
@@ -94,41 +94,41 @@ export default function Album() {
             <div class="flex items-end gap-7">
               <AlbumCover
                 album={loaded().album}
-                class="w-44 h-44 rounded-lg shrink-0 shadow-2xl"
+                class="w-44 h-44 rounded-lg shrink-0 shadow-cover"
               />
 
               <div class="flex-1 min-w-0 pb-1">
                 <p class="text-sm font-semibold text-ink/80 mb-3">
                   Album
                 </p>
-                <h1 class="text-[2rem] font-bold leading-tight text-ink mb-2 line-clamp-2 wrap-anywhere">
+                <h1 class="text-3xl font-bold leading-tight text-ink mb-2 line-clamp-2 wrap-anywhere">
                   {loaded().album.title}
                 </h1>
                 <p class="text-sm text-ink/80 mb-4 truncate">
                   {loaded().album.artist_name || "Unknown Artist"}
                 </p>
 
-                <div class="flex items-center gap-3">
+                <div class="flex flex-wrap items-center gap-3">
                   <button
                     onClick={handlePlay}
-                    class="flex items-center gap-2 px-6 py-2.5 rounded-lg
+                    class="flex items-center gap-2 h-10 px-5 rounded-lg
                       bg-accent text-on-accent font-semibold text-sm
-                      hover:bg-accent-hover active:scale-95 transition-all"
+                      hover:bg-accent-hover transition-colors"
                   >
                     <PlayFill size={16} />
                     Play
                   </button>
                   <button
                     onClick={handleShuffle}
-                    class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
+                    class="flex items-center gap-2 h-10 px-5 rounded-lg text-sm font-semibold
                       text-ink/80 border border-ink/25
                       hover:border-ink/50 hover:text-ink
-                      active:scale-95 transition-all"
+                      transition-colors"
                   >
                     <Shuffle size={16} />
                     Shuffle
                   </button>
-                  <p class="text-xs text-ink/80">
+                  <p class="text-xs text-ink/80 whitespace-nowrap">
                     {tracks().length} {tracks().length === 1 ? "song" : "songs"} · {totalDuration()}
                   </p>
                 </div>

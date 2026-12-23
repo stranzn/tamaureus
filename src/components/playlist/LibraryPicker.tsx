@@ -19,13 +19,14 @@ export default function LibraryPicker(props: Props) {
       <div class="relative mb-3 shrink-0">
         <input
           type="text"
-          placeholder="Search tracks…"
-          class="w-full px-3 py-2 pr-9 text-sm rounded-lg bg-field border border-line-strong text-ink focus:outline-none focus:border-accent transition-colors"
+          placeholder="Search songs"
+          aria-label="Search songs"
+          class="w-full h-10 pl-3 pr-9 text-sm rounded-lg bg-field border border-line-strong text-ink focus:outline-none focus:border-accent transition-colors"
           value={props.searchQuery}
           onInput={(e) => props.onSearchChange(e.currentTarget.value)}
         />
         <MagnifyingGlass
-          size={13}
+          size={16}
           class="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
         />
       </div>
@@ -34,7 +35,9 @@ export default function LibraryPicker(props: Props) {
         <Show
           when={props.tracks.length > 0}
           fallback={
-            <p class="text-sm text-ink-muted text-center mt-10">All tracks added!</p>
+            <p class="text-sm text-ink-muted text-center mt-10">
+              {props.searchQuery.trim() ? "No songs found" : "Every song is already in this playlist"}
+            </p>
           }
         >
           <For each={props.tracks}>
@@ -50,14 +53,14 @@ export default function LibraryPicker(props: Props) {
                 />
                 <div class="flex-1 min-w-0">
                   <p class="text-sm font-medium text-ink truncate">
-                    {track.title || "Unknown"}
+                    {track.title || "Unknown Title"}
                   </p>
                   <p class="text-xs text-ink-muted truncate">
                     {track.artist_name || "Unknown Artist"}
                   </p>
                 </div>
                 <Plus
-                  size={15}
+                  size={16}
                   class="text-ink-muted group-hover:text-accent transition-colors shrink-0"
                 />
               </button>

@@ -1,16 +1,9 @@
 import { For, Show, createSignal } from "solid-js";
 import { DotsSixVertical, Broom, Repeat, RepeatOnce, Shuffle, X } from "./icons";
 import { queueStore, type QueueTrack } from "../store/queueStore";
-
-function formatDuration(ms: number) {
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return hours > 0
-    ? `${hours}:${minutes.toString().padStart(2, "0")}:${seconds.toString().padStart(2, "0")}`
-    : `${minutes}:${seconds.toString().padStart(2, "0")}`;
-}
+import { formatDuration } from "../utils/format";
+import { onActivate } from "../utils/keyboard";
+import defaultCover from "../assets/default-cover.gif";
 
 const headerButton = "p-1.5 rounded-md transition-colors";
 const inactive = "text-ink-muted hover:text-ink";
@@ -194,7 +187,7 @@ export default function QueueSidebar() {
               <p class="text-xs font-semibold text-ink">
                 Next up
               </p>
-              <p class="text-[11px] text-ink-muted">
+              <p class="text-xs text-ink-muted">
                 {upcoming().length} {upcoming().length === 1 ? "song" : "songs"} ·{" "}
                 {formatDuration(upcomingDuration())}
               </p>
@@ -245,8 +238,8 @@ export default function QueueSidebar() {
           <Show when={currentTrack() && upcoming().length === 0}>
             <p class="text-xs text-ink-muted px-2 py-4">
               {repeatMode() === "all"
-                ? "End of queue: starts over from the top."
-                : "Nothing after this song."}
+                ? "End of queue: starts over from the top"
+                : "Nothing after this song"}
             </p>
           </Show>
 
@@ -318,7 +311,10 @@ function TrackRow(props: {
         "opacity-60 hover:opacity-100": props.dimmed,
         "cursor-pointer": !!props.onClick,
       }}
+      role={props.onClick ? "button" : undefined}
+      tabIndex={props.onClick ? 0 : undefined}
       onClick={props.onClick}
+      onKeyDown={(e) => props.onClick && onActivate(e, props.onClick)}
     >
       {/* The cover again, blurred and darkened. Larger than the card, as a blur fades out at
           its edges */}
@@ -338,7 +334,7 @@ function TrackRow(props: {
 
       <div class="relative size-9 shrink-0 rounded-md overflow-hidden">
         <img
-          src={cover() ?? "https://media.tenor.com/ifD1GaekwpoAAAAi/uma-musume-agnes-tachyon.gif"}
+          src={cover() ?? defaultCover}
           alt=""
           draggable={false} // drags the whole card instead of only the picture
           class="size-full object-cover"
@@ -389,7 +385,7 @@ function TrackRow(props: {
             aria-label="Remove from queue"
             title="Remove from queue"
           >
-            <X size={14} />
+            <X size={16} />
           </button>
         </Show>
       </div>

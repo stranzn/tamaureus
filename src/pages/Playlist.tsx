@@ -232,7 +232,7 @@ function PlaylistView(props: { id: number }) {
     if (!isEditing()) return;
     const path = await open({
       multiple: false,
-      title: "Select Cover Image",
+      title: "Select a cover",
       filters: [{ name: "Images", extensions: ["jpg", "jpeg", "png", "webp"] }],
     });
     if (path && typeof path === "string") {
@@ -356,7 +356,7 @@ function PlaylistView(props: { id: number }) {
           isPinned={isPinned()}
           isSaving={isSaving()}
           saveSuccess={saveSuccess()}
-          onBack={() => navigate("/")}
+          onBack={() => navigate(-1)}
           onTogglePin={() => setPlaylistPinned(props.id, !isPinned())}
           onEdit={handleEdit}
           onSave={handleSave}
