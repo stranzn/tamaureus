@@ -42,7 +42,7 @@ export default function Search() {
 
       <Show when={hasQuery() && nothingFound()}>
         <p class="mt-5 text-sm text-ink-muted">
-          {songsLoaded() ? "Nothing matches your search." : "Loading…"}
+          {songsLoaded() ? "Nothing matches your search" : "Loading…"}
         </p>
       </Show>
 
@@ -52,7 +52,7 @@ export default function Search() {
           <Show when={foundTracks().length > MAX_SONGS}>
             <button
               onClick={() => setShowAll(!showAll())}
-              class="text-xs font-medium text-accent hover:text-accent-hover transition-colors duration-150"
+              class="text-xs font-medium text-accent hover:text-accent-hover transition-colors"
             >
               {showAll() ? "Show less" : `Show all ${foundTracks().length}`}
             </button>
@@ -99,7 +99,7 @@ export default function Search() {
         x={playlistContextMenu().x}
         y={playlistContextMenu().y}
         title={playlistContextMenu().playlist?.name}
-        deleteLabel="Delete Playlist"
+        deleteLabel="Delete playlist"
         actions={playlistActions()}
         onClose={() => setPlaylistContextMenu({ ...playlistContextMenu(), show: false })}
         onDelete={handleDeletePlaylist}

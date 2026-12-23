@@ -13,7 +13,7 @@ interface ContextMenuProps {
   x: number;
   y: number;
   title?: string;
-  deleteLabel?: string; // defaults to "Delete Track"
+  deleteLabel?: string; // defaults to "Delete song"
   actions?: ContextMenuAction[]; // shown above the delete action
   onClose: () => void;
   onDelete?: () => void; // no delete action without it
@@ -81,7 +81,7 @@ export default function ContextMenu(props: ContextMenuProps) {
             class="w-full text-left px-4 py-2.5 text-sm flex items-center gap-3 text-danger hover:bg-danger-soft transition-colors cursor-pointer outline-none"
           >
             <Trash size={16} />
-            <span class="font-medium">{props.deleteLabel ?? "Delete Track"}</span>
+            <span class="font-medium">{props.deleteLabel ?? "Delete song"}</span>
           </button>
         </Show>
       </div>

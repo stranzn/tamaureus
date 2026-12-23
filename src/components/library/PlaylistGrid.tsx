@@ -1,5 +1,4 @@
 import { For } from "solid-js";
-import { PlayFill } from "../icons";
 import PlaylistCover from "../playlist/PlaylistCover";
 import type { Playlist } from "../../types/library";
 
@@ -11,33 +10,33 @@ interface Props {
 
 export default function PlaylistGrid(props: Props) {
   return (
-    <div class="flex flex-wrap gap-4">
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-6">
       <For each={props.playlists}>
         {(playlist) => (
-          <div class="flex flex-col group w-32">
+          <button
+            type="button"
+            onClick={() => props.onNavigate(playlist.id)}
+            onContextMenu={(e) => props.onContextMenu(e, playlist)}
+            class="flex flex-col group min-w-0 rounded-lg text-left cursor-pointer"
+          >
             <div
-              onClick={() => props.onNavigate(playlist.id)}
-              onContextMenu={(e) => props.onContextMenu(e, playlist)}
-              class="w-32 h-32 rounded-lg bg-art overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200"
+              class="w-full aspect-square rounded-lg bg-art overflow-hidden shadow-sm ring-line-strong group-hover:ring-1 transition-shadow"
             >
               <PlaylistCover
                 coverUrl={playlist.cover_url ?? null}
                 thumbnails={playlist.thumbnails}
-                class="w-full h-full transition-transform duration-300 group-hover:scale-105"
+                class="w-full h-full"
               />
-              <div class="absolute inset-0 bg-overlay flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none">
-                <PlayFill size={20} class="text-on-overlay" />
-              </div>
             </div>
             <div class="mt-2 w-full">
-              <h3 class="font-medium truncate text-sm text-ink">
+              <h3 class="font-medium line-clamp-2 wrap-anywhere text-sm text-ink" title={playlist.name}>
                 {playlist.name}
               </h3>
               <p class="text-xs text-ink-muted truncate mt-0.5">
                 {playlist.track_count} {playlist.track_count === 1 ? "song" : "songs"}
               </p>
             </div>
-          </div>
+          </button>
         )}
       </For>
     </div>

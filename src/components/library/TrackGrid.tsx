@@ -16,18 +16,21 @@ export default function TrackGrid(props: Props) {
     <div class="flex flex-wrap gap-4">
       <For each={props.tracks}>
         {(track) => (
-          <div class="flex flex-col group w-32">
+          <button
+            type="button"
+            onClick={() => props.onTrackClick(track)}
+            onContextMenu={(e) => props.onContextMenu(e, track)}
+            class="flex flex-col group w-32 rounded-lg text-left cursor-pointer"
+          >
             <div
-              onClick={() => props.onTrackClick(track)}
-              onContextMenu={(e) => props.onContextMenu(e, track)}
-              class={`w-32 h-32 rounded-lg bg-art overflow-hidden relative cursor-pointer shadow-sm hover:shadow-md transition-all duration-200 ${
+              class={`w-32 h-32 rounded-lg bg-art overflow-hidden relative shadow-sm transition-shadow ${
                 props.currentPath() === track.file_path ? "ring-2 ring-playing" : ""
               }`}
             >
               {track.thumbnail_base64 ? (
                 <img
                   src={`data:${track.thumbnail_mime};base64,${track.thumbnail_base64}`}
-                  class="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  class="w-full h-full object-cover"
                 />
               ) : (
                 <div class="w-full h-full flex items-center justify-center bg-art">
@@ -36,10 +39,10 @@ export default function TrackGrid(props: Props) {
                   </span>
                 </div>
               )}
-              <div class={`absolute inset-0 flex items-center justify-center transition-opacity duration-200 ${
+              <div class={`absolute inset-0 flex items-center justify-center transition-opacity ${
                 props.currentPath() === track.file_path
                   ? "bg-overlay opacity-100"
-                  : "bg-overlay opacity-0 group-hover:opacity-100"
+                  : "bg-overlay opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
               }`}>
                 {props.currentPath() === track.file_path && props.isPlaying()
                   ? <PauseFill size={20} class="text-on-overlay" />
@@ -60,7 +63,7 @@ export default function TrackGrid(props: Props) {
                 {track.artist_name || "Unknown Artist"}
               </p>
             </div>
-          </div>
+          </button>
         )}
       </For>
     </div>

@@ -9,22 +9,23 @@ interface Props {
 
 export default function AlbumGrid(props: Props) {
   return (
-    <div class="flex flex-wrap gap-4">
+    // as many as fit, and they share the whole width
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-6">
       <For each={props.albums}>
         {(album) => (
           <button
             type="button"
             onClick={() => props.onNavigate(album.id)}
-            class="flex flex-col group w-32 text-left cursor-pointer"
+            class="flex flex-col group min-w-0 rounded-lg text-left cursor-pointer"
           >
-            <div class="w-32 h-32 rounded-lg bg-art overflow-hidden shadow-sm hover:shadow-md transition-all duration-200">
+            <div class="w-full aspect-square rounded-lg bg-art overflow-hidden shadow-sm ring-line-strong group-hover:ring-1 transition-shadow">
               <AlbumCover
                 album={album}
-                class="w-full h-full transition-transform duration-300 group-hover:scale-105"
+                class="w-full h-full"
               />
             </div>
             <div class="mt-2 w-full">
-              <h3 class="font-medium truncate text-sm text-ink" title={album.title}>
+              <h3 class="font-medium line-clamp-2 wrap-anywhere text-sm text-ink" title={album.title}>
                 {album.title}
               </h3>
               <p class="text-xs text-ink-muted truncate mt-0.5">{album.artist_name || "Unknown Artist"}</p>
