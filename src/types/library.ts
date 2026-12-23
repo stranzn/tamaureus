@@ -4,6 +4,7 @@ export interface Track {
   title: string;
   artist_name: string;
   album_name: string | null;
+  duration_ms: number;
   thumbnail_base64: string | null;
   thumbnail_mime: string | null;
 }

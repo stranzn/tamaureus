@@ -95,10 +95,24 @@ export default function SearchBar() {
 
   const select = (index: number) => {
     const option = options()[index];
-    if (option) option.select();
-    else navigate("/search");
+    if (option) {
+      option.select();
+      setQuery(""); // found it
+    } else navigate("/search");
     input.blur(); // also closes the results
   };
+
+  // leaving the results clears the search. Not on an album or playlist, as "Back" there returns
+  // to the results
+  createEffect(
+    on(
+      () => location.pathname,
+      (path) => {
+        if (!/^\/(search|album|playlist)/.test(path)) setQuery("");
+      },
+      { defer: true },
+    ),
+  );
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.isComposing) return;
@@ -138,7 +152,7 @@ export default function SearchBar() {
   return (
     <div class="relative w-full">
       <MagnifyingGlass
-        size={14}
+        size={16}
         class="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
       />
       <input
@@ -236,7 +250,7 @@ export default function SearchBar() {
             when={options().length > 0}
             fallback={
               <p class="px-3.5 py-2 text-sm text-ink-muted">
-                {songsLoaded() ? "Nothing matches your search." : "Loading…"}
+                {songsLoaded() ? "Nothing matches your search" : "Loading…"}
               </p>
             }
           >

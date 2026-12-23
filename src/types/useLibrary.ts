@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { invoke } from "@tauri-apps/api/core";
 import { open, ask } from "@tauri-apps/plugin-dialog";
@@ -18,7 +18,10 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
   const navigate = useNavigate();
   const { Modal, openModal } = musicUpload();
 
-  const [viewMode, setViewMode] = createSignal<"grid" | "list">("grid");
+  const [viewMode, setViewMode] = createSignal<"grid" | "list">(
+    localStorage.getItem("songsView") === "grid" ? "grid" : "list",
+  );
+  createEffect(() => localStorage.setItem("songsView", viewMode()));
   const [currentUploadPath, setCurrentUploadPath] = createSignal("");
   const [meta, setMeta] = createSignal({
     title: "",
@@ -83,7 +86,7 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
       deleteFilesOnRemove()
         ? `Are you sure you want to delete "${track.title}"?\nThis will delete the file from your system.`
         : `Remove "${track.title}" from your library?`,
-      { title: "Delete Track", kind: "warning" },
+      { title: "Delete song", kind: "warning" },
     );
 
     if (!confirmed) return;
@@ -114,7 +117,7 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
 
     const confirm = await ask(
       `Are you sure you want to delete "${playlist.name}"?\nThis cannot be undone.`,
-      { title: "Delete Playlist", kind: "warning" },
+      { title: "Delete playlist", kind: "warning" },
     );
     if (confirm) {
       try {
@@ -137,10 +140,10 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
   async function selectAudioFiles() {
     const srcPath = await open({
       multiple: false,
-      title: "Select Music Tracks",
+      title: "Select a song",
       filters: [
         {
-          name: "Audio Files",
+          name: "Audio files",
           extensions: ["mp3", "wav", "ogg", "m4a", "flac"],
         },
       ],

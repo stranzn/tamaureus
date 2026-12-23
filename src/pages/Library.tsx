@@ -27,11 +27,10 @@ export default function Library() {
     navigate,
   } = useLibrary();
 
-  // Segmented control button class — active state lifts to card bg, inactive is muted
   const toggleBtnClass = (mode: "grid" | "list") =>
-    `flex items-center justify-center w-5 h-5 rounded transition-all duration-150 ${
+    `flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
       viewMode() === mode
-        ? "bg-panel text-ink shadow-sm"
+        ? "bg-accent-soft text-accent"
         : "text-ink-muted hover:text-ink"
     }`;
 
@@ -46,7 +45,7 @@ export default function Library() {
         <p class="text-base font-semibold text-ink">Playlists</p>
         <button
           onClick={createPlaylist}
-          class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors duration-150"
+          class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors"
         >
           <Plus size={12} />
           New
@@ -55,7 +54,7 @@ export default function Library() {
 
       <Show
         when={playlists().length > 0}
-        fallback={<p class="text-sm text-ink-muted">No playlists yet.</p>}
+        fallback={<p class="text-sm text-ink-muted">No playlists yet</p>}
       >
         <PlaylistGrid
           playlists={playlists()}
@@ -70,7 +69,7 @@ export default function Library() {
 
       <Show
         when={albums().length > 0}
-        fallback={<p class="text-sm text-ink-muted">No albums yet.</p>}
+        fallback={<p class="text-sm text-ink-muted">No albums yet</p>}
       >
         <AlbumGrid albums={albums()} onNavigate={(id) => navigate(`/album/${id}`)} />
       </Show>
@@ -81,18 +80,18 @@ export default function Library() {
 
         <div class="flex items-center gap-3">
           {/* View mode toggle — scoped to songs only, playlists are always grid */}
-          <div class="flex items-center bg-raised rounded-md p-0.5 gap-0.5">
-            <button onClick={() => setViewMode("grid")} title="Grid view" class={toggleBtnClass("grid")}>
-              <SquaresFour size={11} />
+          <div class="flex items-center gap-1">
+            <button onClick={() => setViewMode("list")} title="List view" aria-label="List view" aria-pressed={viewMode() === "list"} class={toggleBtnClass("list")}>
+              <ListBullets size={16} />
             </button>
-            <button onClick={() => setViewMode("list")} title="List view" class={toggleBtnClass("list")}>
-              <ListBullets size={11} />
+            <button onClick={() => setViewMode("grid")} title="Grid view" aria-label="Grid view" aria-pressed={viewMode() === "grid"} class={toggleBtnClass("grid")}>
+              <SquaresFour size={16} />
             </button>
           </div>
 
           <button
             onClick={selectAudioFiles}
-            class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors duration-150"
+            class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors"
           >
             <Plus size={12} />
             Add
@@ -102,7 +101,7 @@ export default function Library() {
 
       <Show
         when={tracks().length > 0}
-        fallback={<p class="text-sm text-ink-muted">No songs yet.</p>}
+        fallback={<p class="text-sm text-ink-muted">No songs yet</p>}
       >
         {/* ── Grid view ── */}
         <Show when={viewMode() === "grid"}>
@@ -118,6 +117,7 @@ export default function Library() {
         {/* ── List view ── */}
         <Show when={viewMode() === "list"}>
           <TrackList
+            columns
             tracks={tracks()}
             currentPath={currentPath}
             isPlaying={isPlaying}
@@ -147,7 +147,7 @@ export default function Library() {
         x={playlistContextMenu().x}
         y={playlistContextMenu().y}
         title={playlistContextMenu().playlist?.name}
-        deleteLabel="Delete Playlist"
+        deleteLabel="Delete playlist"
         actions={playlistActions()}
         onClose={() => setPlaylistContextMenu({ ...playlistContextMenu(), show: false })}
         onDelete={handleDeletePlaylist}
