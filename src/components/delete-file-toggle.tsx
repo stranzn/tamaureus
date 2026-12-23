@@ -9,14 +9,13 @@ const DeleteFilesToggle: Component = () => {
   });
 
   return (
-    <label class="flex items-center justify-between gap-4 py-2 cursor-pointer">
+    <label class="flex items-center justify-between gap-4 py-3 cursor-pointer">
       <span class="flex flex-col gap-0.5">
         <span class="text-sm font-medium text-ink">
-          Delete files from disk on removal
+          Also delete the file when removing a song
         </span>
         <span class="text-xs text-ink-muted">
-          When enabled, removing a song from your library also deletes the
-          file from the filesystem. This cannot be undone.
+          Removes the song from your computer too, not only from the library. This can't be undone.
         </span>
       </span>
 
@@ -24,7 +23,7 @@ const DeleteFilesToggle: Component = () => {
         type="button"
         role="switch"
         aria-checked={deleteFilesOnRemove()}
-        aria-label="Delete files from disk on removal"
+        aria-label="Also delete the file when removing a song"
         onClick={toggleDeleteFilesOnRemove}
         class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors"
         classList={{
