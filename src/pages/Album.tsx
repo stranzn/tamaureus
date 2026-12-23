@@ -3,6 +3,7 @@ import { createMemo, createResource, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { ArrowLeft, PlayFill, Shuffle } from "../components/icons";
 import AlbumCover from "../components/album/AlbumCover";
+import ArtBackdrop from "../components/art-backdrop";
 import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
 import { playerStore } from "../store/playerStore";
 import { queueStore } from "../store/queueStore";
@@ -32,6 +33,13 @@ export default function Album() {
 
   const tracks = () => data()?.tracks ?? [];
 
+  const coverSrc = () => {
+    const album = data()?.album;
+    return album?.thumbnail_base64
+      ? `data:${album.thumbnail_mime};base64,${album.thumbnail_base64}`
+      : null;
+  };
+
   const totalDuration = createMemo(() => {
     const ms = tracks().reduce((sum, t) => sum + (t.duration_ms ?? 0), 0);
     const mins = Math.floor(ms / 60000);
@@ -59,10 +67,15 @@ export default function Album() {
 
   return (
     <main class="h-full flex flex-col overflow-hidden">
-      <div class="px-6 pt-5 pb-6 shrink-0">
+      <ArtBackdrop
+        src={coverSrc()}
+        class="inset-x-0 top-0 h-84 mask-[linear-gradient(to_bottom,black_35%,transparent)]"
+      />
+
+      <div class="relative px-6 pt-5 pb-6 shrink-0">
         <button
           onClick={() => navigate("/")}
-          class="flex items-center gap-1.5 mb-6 text-xs text-ink-muted
+          class="flex items-center gap-1.5 mb-6 text-xs text-ink/80
             hover:text-ink transition-colors"
         >
           <ArrowLeft size={14} />
@@ -72,7 +85,7 @@ export default function Album() {
         <Show
           when={data()}
           fallback={
-            <p class="text-sm text-ink-muted">
+            <p class="text-sm text-ink/80">
               {data.loading ? "Loading…" : "This album no longer exists."}
             </p>
           }
@@ -85,13 +98,13 @@ export default function Album() {
               />
 
               <div class="flex-1 min-w-0 pb-1">
-                <p class="text-sm font-semibold text-ink-muted mb-3">
+                <p class="text-sm font-semibold text-ink/80 mb-3">
                   Album
                 </p>
                 <h1 class="text-[2rem] font-bold leading-tight text-ink mb-2 line-clamp-2 wrap-anywhere">
                   {loaded().album.title}
                 </h1>
-                <p class="text-sm text-ink-muted mb-4 truncate">
+                <p class="text-sm text-ink/80 mb-4 truncate">
                   {loaded().album.artist_name || "Unknown Artist"}
                 </p>
 
@@ -108,14 +121,14 @@ export default function Album() {
                   <button
                     onClick={handleShuffle}
                     class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
-                      text-ink-muted border border-line
-                      hover:border-line-strong hover:text-ink
+                      text-ink/80 border border-ink/25
+                      hover:border-ink/50 hover:text-ink
                       active:scale-95 transition-all"
                   >
                     <Shuffle size={16} />
                     Shuffle
                   </button>
-                  <p class="text-xs text-ink-muted">
+                  <p class="text-xs text-ink/80">
                     {tracks().length} {tracks().length === 1 ? "song" : "songs"} · {totalDuration()}
                   </p>
                 </div>

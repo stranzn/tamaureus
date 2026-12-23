@@ -17,7 +17,7 @@ interface Props {
 
 export default function PlaylistTrackList(props: Props) {
   return (
-    <div class="flex-1 flex flex-col min-h-0 px-5 py-4 overflow-hidden">
+    <div class="relative flex-1 flex flex-col min-h-0 px-5 py-4 overflow-hidden">
       <Show when={props.isEditing}>
         <p class="text-sm font-semibold text-ink mb-3 shrink-0">
           In this playlist

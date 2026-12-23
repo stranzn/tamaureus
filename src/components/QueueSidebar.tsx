@@ -220,7 +220,9 @@ export default function QueueSidebar() {
                         handleDrop(position());
                       }}
                       onDragEnd={endDrag}
-                      class="rounded-md"
+                      // padding instead of a gap between the cards, so there's no spot between
+                      // them where a dropped song goes nowhere
+                      class="py-0.5 rounded-lg"
                       classList={{
                         "outline outline-1 outline-accent":
                           dragOver() === position() && dragFrom() !== position(),
@@ -264,7 +266,7 @@ export default function QueueSidebar() {
               <summary class="text-xs font-semibold text-ink px-2 mb-2 cursor-pointer select-none list-none">
                 Previously played ({history().length})
               </summary>
-              <div class="flex flex-col mt-1">
+              <div class="flex flex-col gap-1 mt-1">
                 <For each={[...history()].reverse()}>
                   {(track, i) => {
                     const position = () => currentIndex() - 1 - i();
@@ -298,57 +300,99 @@ function TrackRow(props: {
   const cover = () =>
     props.track.thumbnail_base64
       ? `data:${props.track.thumbnail_mime};base64,${props.track.thumbnail_base64}`
-      : "https://media.tenor.com/ifD1GaekwpoAAAAi/uma-musume-agnes-tachyon.gif";
+      : null;
+
+  // on a cover the text is light in every theme, as the cover is always darkened
+  const mutedText = () => (cover() ? "text-on-overlay/80" : "text-ink-muted");
 
   return (
+    // content-visibility: cards that are scrolled out of view aren't drawn, as blurring
+    // hundreds of covers would be slow
     <div
-      class="group/row flex items-center gap-3 px-2 py-2 rounded-md transition-colors "
+      class="group/row relative isolate flex items-center gap-2.5 px-2 py-1.5 rounded-lg overflow-hidden
+        transition-shadow [content-visibility:auto] [contain-intrinsic-size:auto_48px]"
       classList={{
-        "bg-playing-soft": props.active,
-        "hover:bg-raised": !props.active,
+        "bg-art": !cover(),
+        "ring-2 ring-playing": props.active,
+        "hover:ring-1 hover:ring-line-strong": !props.active,
+        "opacity-60 hover:opacity-100": props.dimmed,
         "cursor-pointer": !!props.onClick,
       }}
       onClick={props.onClick}
     >
-      <Show when={props.draggable}>
-        <DotsSixVertical
-          size={14}
-          class="-ml-1 shrink-0 text-ink-muted opacity-0 group-hover/row:opacity-100 cursor-grab"
-        />
+      {/* The cover again, blurred and darkened. Larger than the card, as a blur fades out at
+          its edges */}
+      <Show when={cover()}>
+        {(src) => (
+          <div class="absolute inset-0 -z-10 pointer-events-none" aria-hidden="true">
+            <img
+              src={src()}
+              alt=""
+              class="absolute -inset-5 size-[calc(100%+2.5rem)] max-w-none object-cover
+                blur-[10px] brightness-80 saturate-125"
+            />
+            <div class="absolute inset-0 bg-overlay" />
+          </div>
+        )}
       </Show>
-      <img
-        src={cover()}
-        class="w-10 h-10 rounded object-cover shrink-0"
-        classList={{ "opacity-50": props.dimmed }}
-      />
+
+      <div class="relative size-9 shrink-0 rounded-md overflow-hidden">
+        <img
+          src={cover() ?? "https://media.tenor.com/ifD1GaekwpoAAAAi/uma-musume-agnes-tachyon.gif"}
+          alt=""
+          draggable={false} // drags the whole card instead of only the picture
+          class="size-full object-cover"
+        />
+        <Show when={props.draggable}>
+          <div
+            class="absolute inset-0 flex items-center justify-center bg-overlay text-on-overlay
+              opacity-0 group-hover/row:opacity-100 transition-opacity cursor-grab"
+          >
+            <DotsSixVertical size={16} />
+          </div>
+        </Show>
+      </div>
+
       <div class="flex-1 min-w-0">
         <p
-          class="text-sm truncate"
-          classList={{
-            "font-medium text-playing": props.active,
-            "text-ink-muted": !props.active && props.dimmed,
-            "text-ink": !props.active && !props.dimmed,
-          }}
+          class={`text-sm truncate ${props.active ? "font-semibold" : "font-medium"} ${
+            cover() ? "text-on-overlay" : props.active ? "text-playing" : "text-ink"
+          }`}
         >
           {props.track.title}
         </p>
-        <p class="text-xs text-ink-muted truncate">{props.track.artist_name}</p>
+        <p class={`text-xs truncate ${mutedText()}`}>{props.track.artist_name}</p>
       </div>
-      <span class="text-xs text-ink-muted shrink-0">
-        {formatDuration(props.track.duration_ms)}
-      </span>
-      <Show when={props.onRemove}>
-        <button
-          class="opacity-0 group-hover/row:opacity-100 text-ink-muted hover:text-ink transition-opacity shrink-0 p-1"
-          onClick={(e) => {
-            e.stopPropagation();
-            props.onRemove?.();
+
+      {/* The remove button takes the place of the duration on hover */}
+      <div class="relative flex items-center justify-end shrink-0 min-w-6">
+        <span
+          class={`text-xs tabular-nums transition-opacity ${mutedText()}`}
+          classList={{
+            "group-hover/row:opacity-0 group-focus-within/row:opacity-0": !!props.onRemove,
           }}
-          aria-label="Remove from queue"
         >
-          <X size={14} />
-        </button>
-      </Show>
+          {formatDuration(props.track.duration_ms)}
+        </span>
+        <Show when={props.onRemove}>
+          <button
+            class={`absolute -right-1 p-1.5 rounded-md opacity-0 group-hover/row:opacity-100
+              focus-visible:opacity-100 transition-opacity ${
+                cover()
+                  ? "text-on-overlay hover:bg-overlay"
+                  : "text-ink-muted hover:text-ink hover:bg-raised"
+              }`}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onRemove?.();
+            }}
+            aria-label="Remove from queue"
+            title="Remove from queue"
+          >
+            <X size={14} />
+          </button>
+        </Show>
+      </div>
     </div>
   );
 }

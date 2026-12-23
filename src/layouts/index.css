@@ -104,10 +104,19 @@
 /* outside @theme, as Tailwind would copy it into its class and ignore the other themes */
 :root {
   --cover-shadow: 0 16px 36px -12px rgb(19 27 46 / 0.35);
+  /* evens a blurred cover out towards the theme, so text is readable on any cover */
+  --art-filter: blur(40px) contrast(0.6) brightness(1.5) saturate(1.8);
+  --art-opacity: 0.4;
 }
 
 @utility shadow-cover {
   box-shadow: var(--cover-shadow);
+}
+
+/* see components/art-backdrop.tsx */
+@utility art-backdrop {
+  filter: var(--art-filter);
+  opacity: var(--art-opacity);
 }
 
 /* ─── Dark: green, playing in amber ──────────────────────────────────────── */
@@ -140,6 +149,8 @@
   --color-on-status:    #140b0a;
 
   --cover-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.65);
+  --art-filter: blur(40px) brightness(0.6) saturate(1.6);
+  --art-opacity: 0.45;
 }
 
 /* ─── Midnight: violet, playing in pink ──────────────────────────────────── */
@@ -172,6 +183,8 @@
   --color-on-status:    #1d0a08;
 
   --cover-shadow: 0 20px 48px -12px rgb(4 2 14 / 0.75);
+  --art-filter: blur(40px) brightness(0.6) saturate(1.6);
+  --art-opacity: 0.45;
 }
 
 /* ─── What the browser draws itself ──────────────────────────────────────── */
