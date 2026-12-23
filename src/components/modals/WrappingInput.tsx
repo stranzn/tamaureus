@@ -50,7 +50,7 @@ export default function WrappingInput(props: Props) {
         props.onInput(field.value);
         fit();
       }}
-      class="block w-full resize-none overflow-hidden wrap-anywhere rounded-lg bg-field border border-line-strong px-4 py-3 text-sm text-ink focus:border-accent focus:ring-accent focus:outline-none transition-colors duration-300 focus:ring-1"
+      class="block w-full resize-none overflow-hidden wrap-anywhere rounded-lg bg-field border border-line-strong px-4 py-3 text-sm text-ink focus:border-accent focus:ring-accent focus:outline-none transition-colors focus:ring-1"
     />
   );
 }

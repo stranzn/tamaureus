@@ -2,9 +2,8 @@ import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js"
 import {
   CaretDown,
   WarningCircle,
-  CheckCircle,
   CircleNotch,
-  PencilSimple,
+  DownloadSimple,
   ArrowCounterClockwise,
   X,
 } from "../components/icons";
@@ -14,83 +13,90 @@ import {
   type ToolStatus,
 } from "../store/ytdlpStore";
 import { musicUpload } from "../components/modals/music_upload";
+import ThumbCell from "../components/playlist/ThumbCell";
 
 const TOOL_DESCRIPTIONS: Record<ToolStatus["tool"], string> = {
-  ytdlp: "Fetches audio from YouTube, SoundCloud, Bandcamp and more.",
-  ffmpeg: "Converts downloads to MP3 and embeds the cover art.",
-  js: "Needed by yt-dlp for YouTube. Optional, but downloads may fail without it.",
+  ytdlp: "Fetches audio from YouTube, SoundCloud, Bandcamp and more",
+  ffmpeg: "Converts downloads to MP3 and adds the cover art",
+  js: "Recommended: YouTube downloads may fail without it",
 };
 
 const formatBytes = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
+const primaryButton =
+  "shrink-0 h-10 rounded-lg px-5 text-sm font-semibold bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-40";
+const smallButton =
+  "shrink-0 h-8 rounded-lg px-3 text-xs font-semibold text-ink border border-line-strong transition-colors hover:bg-raised disabled:opacity-40";
+const iconButton =
+  "p-1.5 rounded-md text-ink-muted hover:text-ink hover:bg-raised transition-colors disabled:opacity-40";
+
+// percent null: busy, but no idea how far along. The whole bar pulses then, as a part of it
+// would look like real progress
 function ProgressBar(props: { percent: number | null }) {
   return (
-    <div class="w-full bg-line rounded-full h-1.5 overflow-hidden">
-      <Show
-        when={props.percent !== null}
-        fallback={
-          <div
-            class="h-1.5 w-1/3 rounded-full animate-pulse bg-accent"
-          />
-        }
-      >
-        <div
-          class="h-1.5 rounded-full bg-accent transition-all duration-300"
-          style={{
-            width: `${props.percent}%`,
-          }}
-        />
-      </Show>
+    <div class="w-full h-1 rounded-full overflow-hidden bg-line">
+      <div
+        class="h-full rounded-full origin-left bg-accent"
+        classList={{
+          "animate-pulse": props.percent === null,
+          "transition-transform duration-300": props.percent !== null,
+        }}
+        style={{ transform: `scaleX(${(props.percent ?? 100) / 100})` }}
+      />
     </div>
   );
 }
 
 function ToolRow(props: { tool: ToolStatus }) {
-  const installing = () => ytdlpStore.state.installing?.tool === props.tool.tool;
-  const progress = () => {
+  const installing = () => {
     const p = ytdlpStore.state.installing;
-    return p && p.total > 0 ? (p.downloaded / p.total) * 100 : null;
+    return p?.tool === props.tool.tool ? p : null;
   };
+  const update = () => {
+    const u = ytdlpStore.state.ytdlpUpdate;
+    return props.tool.tool === "ytdlp" && u?.needs_update ? u : null;
+  };
+  const downloading = () => ytdlpStore.state.jobs.some((j) => j.status === "downloading");
 
   const statusText = () => {
     const t = props.tool;
+    const u = update();
+    if (u) return `${u.current_version ?? "Installed"} → ${u.latest_version}`;
     if (t.source === "managed") return t.version ? `Installed · ${t.version}` : "Installed";
     if (t.source === "system") return `Using system ${t.program ?? ""}`.trim();
-    return t.required ? "Missing" : "Not found";
+    return "Not installed";
   };
 
   return (
-    <div class="rounded-lg bg-field border border-line px-4 py-3 space-y-2">
-      <div class="flex items-center justify-between gap-4">
+    <li class="py-3 space-y-2">
+      <div class="flex items-center justify-between gap-4 min-h-8">
         <div class="min-w-0">
-          <p class="text-sm text-ink font-medium">
-            {props.tool.label}
-            <Show when={!props.tool.required}>
-              <span class="ml-2 text-xs text-ink-muted">
-                Recommended
-              </span>
-            </Show>
-          </p>
+          <p class="text-sm font-medium text-ink">{props.tool.label}</p>
           <p class="text-xs text-ink-muted">{TOOL_DESCRIPTIONS[props.tool.tool]}</p>
         </div>
 
         <div class="flex items-center gap-3 shrink-0">
-          <span
-            class={`text-xs font-medium ${
-              props.tool.source
-                ? "text-success"
-                : props.tool.required
-                  ? "text-danger"
-                  : "text-warning"
-            }`}
-            title={props.tool.path ?? undefined}
-          >
+          <span class="text-xs text-ink-muted tabular-nums" title={props.tool.path ?? undefined}>
             {statusText()}
           </span>
 
-          <Show when={props.tool.installable && props.tool.source !== "managed"}>
+          <Show when={update()}>
             <button
-              class="rounded-lg px-4 py-1.5 text-xs font-bold bg-accent text-on-accent transition-all hover:bg-accent-hover disabled:opacity-40"
+              class={smallButton}
+              disabled={!!ytdlpStore.state.installing || downloading()}
+              title={downloading() ? "Wait until the downloads are finished" : undefined}
+              onClick={() => ytdlpStore.installTools(["ytdlp"])}
+            >
+              Update
+            </button>
+          </Show>
+
+          {/* during the first setup, one button installs everything */}
+          <Show
+            when={ytdlpStore.isReady() && props.tool.installable && props.tool.source !== "managed"}
+          >
+            <button
+              class={smallButton}
               disabled={!!ytdlpStore.state.installing}
               onClick={() => ytdlpStore.installTools([props.tool.tool])}
               title={
@@ -106,123 +112,121 @@ function ToolRow(props: { tool: ToolStatus }) {
       </div>
 
       <Show when={installing()}>
-        <div class="space-y-1">
-          <ProgressBar percent={progress()} />
-          <p class="text-[11px] text-ink-muted">
-            {ytdlpStore.state.installing?.stage === "installing"
-              ? "Installing..."
-              : ytdlpStore.state.installing && ytdlpStore.state.installing.total > 0
-                ? `Downloading ${formatBytes(ytdlpStore.state.installing.downloaded)} of ${formatBytes(ytdlpStore.state.installing.total)}`
-                : "Downloading..."}
-          </p>
-        </div>
+        {(p) => (
+          <div class="space-y-1">
+            <ProgressBar
+              percent={
+                p().stage === "downloading" && p().total > 0
+                  ? (p().downloaded / p().total) * 100
+                  : null
+              }
+            />
+            <p class="text-xs text-ink-muted tabular-nums">
+              {p().stage === "installing"
+                ? "Installing…"
+                : p().total > 0
+                  ? `Downloading ${formatBytes(p().downloaded)} of ${formatBytes(p().total)}`
+                  : "Downloading…"}
+            </p>
+          </div>
+        )}
       </Show>
-    </div>
+    </li>
   );
 }
 
+const ToolList = () => (
+  <ul class="divide-y divide-line">
+    <For each={ytdlpStore.state.dependencies?.tools}>{(tool) => <ToolRow tool={tool} />}</For>
+  </ul>
+);
+
+const InstallError = () => (
+  <Show when={ytdlpStore.state.installError}>
+    <p class="text-sm text-danger wrap-anywhere">{ytdlpStore.state.installError}</p>
+  </Show>
+);
+
+// before the first download: what has to be installed
 function SetupPanel() {
-  const deps = () => ytdlpStore.state.dependencies;
-  const ready = () => deps()?.ready ?? false;
-  const missing = () => ytdlpStore.missingTools();
-  const [expanded, setExpanded] = createSignal(false);
-  const update = () => ytdlpStore.state.ytdlpUpdate;
-
-  // collapsed once everything required is there, unless something still needs attention
-  const showDetails = () =>
-    !ready() || expanded() || !!ytdlpStore.state.installing || !!ytdlpStore.state.installError;
-
   return (
-    <div class="space-y-3">
-      <Show when={ytdlpStore.state.dependencyError}>
-        <p class="text-sm text-danger">{ytdlpStore.state.dependencyError}</p>
-      </Show>
-
-      <Show when={!ready() && deps()}>
-        <div class="rounded-lg bg-field border border-warning p-4 space-y-3">
-          <p class="text-sm text-ink">
-            Downloading needs a few helper programs. They're installed into this app's data
-            folder and don't affect the rest of your system.
-          </p>
-          <Show when={missing().length > 0}>
-            <button
-              class="rounded-lg px-5 py-2 text-sm font-bold bg-accent text-on-accent transition-all hover:scale-105 hover:bg-accent-hover disabled:opacity-40 disabled:hover:scale-100"
-              disabled={!!ytdlpStore.state.installing}
-              onClick={() => ytdlpStore.installTools()}
-            >
-              {ytdlpStore.state.installing ? "Installing..." : "Install missing components"}
-            </button>
-          </Show>
-        </div>
-      </Show>
-
-      <Show when={ready() && update()?.needs_update}>
-        <div class="flex items-center justify-between rounded-lg bg-field border border-line px-4 py-3">
-          <p class="text-sm text-ink-muted">
-            yt-dlp update available:{" "}
-            <span class="text-ink">{update()?.current_version}</span> →{" "}
-            <span class="text-ink">{update()?.latest_version}</span>
-          </p>
-          <button
-            class="rounded-lg px-4 py-1.5 text-xs font-bold bg-accent text-on-accent transition-all hover:bg-accent-hover disabled:opacity-40"
-            disabled={
-              !!ytdlpStore.state.installing ||
-              ytdlpStore.state.jobs.some((j) => j.status === "downloading")
-            }
-            title="Finish running downloads first"
-            onClick={() => ytdlpStore.installTools(["ytdlp"])}
-          >
-            Update
-          </button>
-        </div>
-      </Show>
-
-      <Show when={ready()}>
+    <section class="mt-8 space-y-4">
+      <div>
+        <h2 class="text-base font-semibold text-ink">Set up downloads</h2>
+        <p class="mt-1 text-sm text-ink-muted">
+          Downloading needs a few helper programs. They're kept in this app's own folder and don't
+          change anything else on your computer.
+        </p>
+      </div>
+      <ToolList />
+      <InstallError />
+      <Show when={ytdlpStore.missingTools().length > 0}>
         <button
-          class="flex items-center gap-1 text-sm text-ink-muted font-semibold ml-1 hover:text-ink transition-colors"
-          onClick={() => setExpanded(!expanded())}
+          class={primaryButton}
+          disabled={!!ytdlpStore.state.installing}
+          onClick={() => ytdlpStore.installTools()}
         >
-          Components
-          <CaretDown
-            size={12}
-            class={`transition-transform ${showDetails() ? "rotate-180" : ""}`}
-          />
+          {ytdlpStore.state.installing ? "Installing…" : "Install"}
         </button>
       </Show>
+    </section>
+  );
+}
 
-      <Show when={showDetails() && deps()}>
-        <div class="space-y-2">
-          <For each={deps()!.tools}>{(tool) => <ToolRow tool={tool} />}</For>
+// afterwards: closed, unless something needs attention
+function Components() {
+  const [expanded, setExpanded] = createSignal(false);
+  const needsAttention = () =>
+    !!ytdlpStore.state.installing ||
+    !!ytdlpStore.state.installError ||
+    !!ytdlpStore.state.ytdlpUpdate?.needs_update;
+  const open = () => expanded() || needsAttention();
+
+  return (
+    <section class="mt-10">
+      <Show
+        when={!needsAttention()}
+        fallback={<h2 class="text-sm font-semibold text-ink-muted">Helper programs</h2>}
+      >
+        <button
+          class="flex items-center gap-1 rounded-md text-sm font-semibold text-ink-muted hover:text-ink transition-colors"
+          aria-expanded={open()}
+          onClick={() => setExpanded(!expanded())}
+        >
+          Helper programs
+          <CaretDown size={12} class={`transition-transform ${open() ? "rotate-180" : ""}`} />
+        </button>
+      </Show>
+      <Show when={open()}>
+        <div class="mt-1">
+          <ToolList />
+          <InstallError />
         </div>
       </Show>
-
-      <Show when={ytdlpStore.state.installError}>
-        <p class="text-sm text-danger break-words">{ytdlpStore.state.installError}</p>
-      </Show>
-    </div>
+    </section>
   );
 }
 
 function statusLabel(job: DownloadJob): string {
   switch (job.status) {
     case "queued":
-      return "queued";
+      return "Waiting";
     case "downloading":
-      if (job.stage === "processing") return "converting...";
-      if (job.stage === "starting") return "starting...";
-      return job.percent !== null ? `${Math.floor(job.percent)}%` : "downloading...";
+      if (job.stage === "processing") return "Converting…";
+      if (job.stage === "starting") return "Starting…";
+      return job.percent !== null ? `${Math.floor(job.percent)}%` : "Downloading…";
     case "ready":
-      return "ready to review";
+      return "Ready to review";
     case "done":
-      return "added";
+      return "Added";
     case "duplicate":
-      return "already in library";
+      return "Already in library";
     case "discarded":
-      return "discarded";
+      return "Discarded";
     case "cancelled":
-      return "cancelled";
+      return "Cancelled";
     case "error":
-      return "failed";
+      return "Failed";
   }
 }
 
@@ -231,7 +235,6 @@ function statusColor(status: DownloadJob["status"]): string {
     case "done":
       return "text-success";
     case "ready":
-    case "duplicate":
       return "text-warning";
     case "error":
       return "text-danger";
@@ -240,59 +243,107 @@ function statusColor(status: DownloadJob["status"]): string {
   }
 }
 
-const iconButton =
-  "p-1.5 rounded-md text-ink-muted hover:text-ink hover:bg-raised transition-colors";
+// what yt-dlp says is technical: explain the common ones. The original stays under "Details"
+const ERROR_EXPLANATIONS: [RegExp, string][] = [
+  [/private/i, "This video is private"],
+  [/confirm your age|age.restricted/i, "This video is age-restricted, so it can't be downloaded"],
+  [/not a bot|too many requests|HTTP Error 429/i, "The site is blocking downloads for now. Try again later"],
+  [/in your country|geo.?restrict/i, "This isn't available in your country"],
+  [/unsupported url|is not a valid url/i, "This link isn't supported"],
+  [
+    /getaddrinfo|name resolution|failed to resolve|timed out|connection (refused|reset|aborted)|network is unreachable/i,
+    "Couldn't reach the site. Check your internet connection",
+  ],
+  [/HTTP Error 403/i, "The site refused the download"],
+  [/unavailable|HTTP Error 404|been removed/i, "This isn't available anymore"],
+];
+const explainError = (error: string) =>
+  ERROR_EXPLANATIONS.find(([pattern]) => pattern.test(error))?.[1] ??
+  "Something went wrong with this download";
 
 function JobRow(props: { job: DownloadJob; onReview: (id: string) => void }) {
   const job = () => props.job;
 
   return (
-    <li class="rounded-lg bg-field border border-line px-4 py-3 space-y-2">
+    <li class="py-3 space-y-2">
       <div class="flex items-center gap-3">
-        <Show when={job().status === "downloading" || job().status === "queued"}>
-          <CircleNotch size={16} class="shrink-0 text-ink-muted animate-spin" />
-        </Show>
-        <Show when={job().status === "done"}>
-          <CheckCircle size={16} class="shrink-0 text-success" />
-        </Show>
-        <Show when={job().status === "error"}>
-          <WarningCircle size={16} class="shrink-0 text-danger" />
+        {/* the cover, once it's there */}
+        <Show
+          when={job().track}
+          fallback={
+            <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-art text-ink-muted">
+              <Show when={job().status === "downloading"}>
+                <CircleNotch size={16} class="animate-spin" />
+              </Show>
+              <Show when={job().status === "error"}>
+                <WarningCircle size={16} class="text-danger" />
+              </Show>
+              <Show when={job().status !== "downloading" && job().status !== "error"}>
+                <DownloadSimple size={16} />
+              </Show>
+            </div>
+          }
+        >
+          {(track) => (
+            <ThumbCell
+              thumbnail_base64={track().thumbnail_base64}
+              thumbnail_mime={track().thumbnail_mime}
+              title={track().title}
+            />
+          )}
         </Show>
 
-        <div class="min-w-0 flex-1">
-          <p class="text-sm text-ink truncate" title={job().url}>
-            {job().track ? `${job().track!.artist || "Unknown Artist"} - ${job().track!.title}` : job().url}
-          </p>
+        <div class="min-w-0 flex-1" title={job().url}>
+          <p class="text-sm font-medium text-ink truncate">{job().track?.title || job().url}</p>
+          <Show when={job().track}>
+            {(track) => (
+              <p class="text-xs text-ink-muted truncate">{track().artist || "Unknown Artist"}</p>
+            )}
+          </Show>
+          <Show when={job().status === "error"}>
+            <p class="text-xs text-ink-muted">{explainError(job().error ?? "")}</p>
+          </Show>
         </div>
 
-        <span class={`text-xs font-medium shrink-0 ${statusColor(job().status)}`}>
+        <span class={`text-xs font-medium shrink-0 tabular-nums ${statusColor(job().status)}`}>
           {statusLabel(job())}
         </span>
 
         <div class="flex items-center gap-1 shrink-0">
           <Show when={job().status === "ready"}>
-            <button class={iconButton} title="Review and add" onClick={() => props.onReview(job().id)}>
-              <PencilSimple size={14} />
+            <button class={smallButton} onClick={() => props.onReview(job().id)}>
+              Review
             </button>
           </Show>
           <Show when={job().status === "error" || job().status === "cancelled"}>
             <button
               class={iconButton}
-              title="Retry"
+              title="Try again"
+              aria-label="Try again"
               disabled={!ytdlpStore.isReady()}
               onClick={() => ytdlpStore.retry(job().id)}
             >
-              <ArrowCounterClockwise size={14} />
+              <ArrowCounterClockwise size={16} />
             </button>
           </Show>
           <Show when={job().status === "downloading" || job().status === "queued"}>
-            <button class={iconButton} title="Cancel" onClick={() => ytdlpStore.cancel(job().id)}>
-              <X size={14} />
+            <button
+              class={iconButton}
+              title="Cancel"
+              aria-label="Cancel"
+              onClick={() => ytdlpStore.cancel(job().id)}
+            >
+              <X size={16} />
             </button>
           </Show>
           <Show when={ytdlpStore.isFinished(job())}>
-            <button class={iconButton} title="Remove from list" onClick={() => ytdlpStore.dismiss(job().id)}>
-              <X size={14} />
+            <button
+              class={iconButton}
+              title="Remove from list"
+              aria-label="Remove from list"
+              onClick={() => ytdlpStore.dismiss(job().id)}
+            >
+              <X size={16} />
             </button>
           </Show>
         </div>
@@ -303,7 +354,12 @@ function JobRow(props: { job: DownloadJob; onReview: (id: string) => void }) {
       </Show>
 
       <Show when={job().status === "error" && job().error}>
-        <p class="text-xs text-danger break-words whitespace-pre-wrap">{job().error}</p>
+        <details class="pl-12 text-xs text-ink-muted">
+          <summary class="w-fit cursor-pointer select-none hover:text-ink transition-colors">
+            Details
+          </summary>
+          <p class="mt-1 whitespace-pre-wrap wrap-anywhere select-text">{job().error}</p>
+        </details>
       </Show>
     </li>
   );
@@ -316,6 +372,8 @@ export default function DownloadPage() {
 
   const { Modal, openModal } = musicUpload();
 
+  // not while it's still being checked, that would flash the setup
+  const needsSetup = () => !!ytdlpStore.state.dependencies && !ytdlpStore.isReady();
   const jobs = () => ytdlpStore.state.jobs;
   const reviewing = createMemo(() => {
     const id = reviewingId();
@@ -372,7 +430,7 @@ export default function DownloadPage() {
   };
 
   return (
-    <div class="max-w-2xl mx-auto p-6 space-y-6">
+    <main class="h-full px-6 py-5 overflow-y-auto pb-32">
       <Show when={reviewing()}>
         {(job) => (
           <Modal
@@ -404,68 +462,75 @@ export default function DownloadPage() {
         )}
       </Show>
 
-      <div class="rounded-xl bg-panel border border-line p-6 space-y-6">
-        <h1 class="text-xl font-bold tracking-tight text-ink">Download</h1>
+      <h1 class="text-2xl font-bold text-ink">Download</h1>
 
-        <SetupPanel />
+      <div class="max-w-2xl">
+        <Show when={ytdlpStore.state.dependencyError}>
+          <p class="mt-4 text-sm text-danger wrap-anywhere">{ytdlpStore.state.dependencyError}</p>
+        </Show>
 
-        <form onSubmit={handleSubmit} class="space-y-1">
-          <label class="text-xs text-ink font-semibold ml-1">
-            Link
-          </label>
-          <div class="flex gap-2">
-            <input
-              type="text"
-              value={input()}
-              onInput={(e) => setInput(e.currentTarget.value)}
-              placeholder={
-                ytdlpStore.isReady()
-                  ? "paste a link (or several, separated by spaces)..."
-                  : "install the missing components first..."
-              }
-              disabled={!ytdlpStore.isReady()}
-              class="flex-1 rounded-lg bg-field border border-line-strong px-4 py-3 text-sm text-ink focus:border-accent focus:outline-none transition-all duration-300 disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!ytdlpStore.isReady() || !input().trim()}
-              class="rounded-lg px-6 py-2.5 text-sm font-bold bg-accent text-on-accent transition-all hover:scale-105 hover:bg-accent-hover disabled:opacity-40 disabled:hover:scale-100"
-            >
-              Download
-            </button>
-          </div>
-          <Show when={inputError()}>
-            <p class="text-sm text-danger ml-1">{inputError()}</p>
-          </Show>
-          <p class="text-[11px] text-ink-muted ml-1">
-            Playlist links download only their first song.
-          </p>
-        </form>
-      </div>
-
-      <Show when={jobs().length > 0}>
-        <div class="rounded-xl bg-panel border border-line p-6 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-sm text-ink font-semibold ml-1">
-              Downloads
-              <Show when={readyCount() > 0}>
-                <span class="ml-2 text-warning">{readyCount()} waiting for review</span>
-              </Show>
-            </h2>
-            <Show when={hasFinished()}>
+        <Show when={!needsSetup()} fallback={<SetupPanel />}>
+          <form onSubmit={handleSubmit} class="mt-8 space-y-2">
+            <label for="download-link" class="block text-base font-semibold text-ink">
+              Link
+            </label>
+            <div class="flex gap-2">
+              <input
+                id="download-link"
+                type="text"
+                value={input()}
+                onInput={(e) => setInput(e.currentTarget.value)}
+                placeholder="Paste one or more links"
+                disabled={!ytdlpStore.isReady()}
+                class="flex-1 min-w-0 h-10 rounded-lg bg-field border border-line-strong px-3 text-sm text-ink focus:border-accent focus:outline-none transition-colors disabled:opacity-50"
+              />
               <button
-                class="text-xs text-ink-muted hover:text-ink transition-colors"
-                onClick={() => ytdlpStore.clearFinished()}
+                type="submit"
+                disabled={!ytdlpStore.isReady() || !input().trim()}
+                class={primaryButton}
               >
-                Clear finished
+                Download
               </button>
+            </div>
+            <Show when={inputError()}>
+              <p class="text-sm text-danger">{inputError()}</p>
             </Show>
-          </div>
-          <ul class="space-y-2">
-            <For each={jobs()}>{(job) => <JobRow job={job} onReview={review} />}</For>
-          </ul>
-        </div>
-      </Show>
-    </div>
+            <p class="text-xs text-ink-muted">
+              Separate links with a space. From a playlist, only the first song is downloaded.
+            </p>
+          </form>
+        </Show>
+
+        <Show when={jobs().length > 0}>
+          <section class="mt-10">
+            <div class="flex items-center justify-between gap-4">
+              <h2 class="text-base font-semibold text-ink">
+                Downloads
+                <Show when={readyCount() > 0}>
+                  <span class="ml-2 text-xs font-medium text-ink-muted">
+                    {readyCount()} to review
+                  </span>
+                </Show>
+              </h2>
+              <Show when={hasFinished()}>
+                <button
+                  class="text-xs font-medium text-accent hover:text-accent-hover transition-colors"
+                  onClick={() => ytdlpStore.clearFinished()}
+                >
+                  Clear finished
+                </button>
+              </Show>
+            </div>
+            <ul class="mt-1 divide-y divide-line">
+              <For each={jobs()}>{(job) => <JobRow job={job} onReview={review} />}</For>
+            </ul>
+          </section>
+        </Show>
+
+        <Show when={ytdlpStore.isReady()}>
+          <Components />
+        </Show>
+      </div>
+    </main>
   );
 }

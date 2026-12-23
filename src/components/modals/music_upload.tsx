@@ -12,9 +12,8 @@ import { loadSongs } from "../../store/libraryStore";
 import type { AlbumMatch, ArtistCredit } from "../../types/library";
 import ArtistInput from "./ArtistInput";
 import WrappingInput from "./WrappingInput";
-
-// @ts-expect-error
-import ColorThief from "colorthief";
+import ArtBackdrop from "../art-backdrop";
+import { MusicNote } from "../icons";
 
 interface ModalProps {
   filePath: string;
@@ -40,12 +39,8 @@ interface ModalProps {
 
 export function musicUpload() {
   const [open, setOpen] = createSignal(false);
-  const [isReady, setIsReady] = createSignal(false);
-  // main colour of the cover, only for the glow behind it
-  const [coverColor, setCoverColor] = createSignal<string>();
 
   const openModal = () => {
-    setIsReady(false);
     setOpen(true);
   };
 
@@ -66,23 +61,6 @@ export function musicUpload() {
     return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
   };
 
-  const handleImageLoad = (e: Event) => {
-    const img = e.target as HTMLImageElement;
-    const colorThief = new ColorThief();
-    try {
-      const color = colorThief.getColor(img);
-      setCoverColor(`rgb(${color.join(",")})`);
-    } catch {
-      // no glow
-    } finally {
-      setIsReady(true);
-    }
-  };
-
-  const handleImageError = () => {
-    setIsReady(true);
-  };
-
   const Modal: Component<ModalProps> = (props) => {
     const [title, setTitle] = createSignal<string>("");
     const [artists, setArtists] = createSignal<ArtistCredit[]>([]);
@@ -100,6 +78,8 @@ export function musicUpload() {
     const [saving, setSaving] = createSignal(false);
     const [saveError, setSaveError] = createSignal<string | null>(null);
     const isDownload = () => props.source === "download";
+    const cover = () =>
+      props.thumbnailBase64 ? `data:${props.thumbnailMime};base64,${props.thumbnailBase64}` : null;
 
     const splitCredit = async (text: string, listed: string[] = []) => {
       try {
@@ -225,13 +205,13 @@ export function musicUpload() {
 
     const saveTrack = async () => {
       if (saving()) return;
+      if (!title().trim()) {
+        setSaveError("The song needs a title");
+        return;
+      }
+      setSaving(true);
+      setSaveError(null);
       if (isDownload()) {
-        if (!title().trim()) {
-          setSaveError("Title can't be empty.");
-          return;
-        }
-        setSaving(true);
-        setSaveError(null);
         // saved right after typing: don't use outdated artists or an outdated match
         await commitArtistDraft();
         await lookUpAlbum();
@@ -257,7 +237,7 @@ export function musicUpload() {
           closeModal();
         } catch (err) {
           console.error("Confirm import error:", err);
-          setSaveError(`Failed to add track: ${String(err)}`);
+          setSaveError(`Couldn't add the song: ${String(err)}`);
         } finally {
           setSaving(false);
         }
@@ -265,13 +245,12 @@ export function musicUpload() {
       }
 
       // local file
-      setSaving(true);
       await commitArtistDraft();
       await lookUpAlbum();
       const confirmedPath = await moveFile();
 
       if (!confirmedPath) {
-        alert("Failed to move file to library.");
+        setSaveError("Couldn't move the file into your music folder");
         setSaving(false);
         return;
       }
@@ -294,7 +273,7 @@ export function musicUpload() {
         closeModal();
       } catch (err) {
         console.error("Save error:", err);
-        alert("Failed to save track.");
+        setSaveError(`Couldn't add the song: ${String(err)}`);
       } finally {
         setSaving(false);
       }
@@ -385,7 +364,7 @@ export function musicUpload() {
       return (
         <>
           <Show when={existing() || albumMatch().status === "new"}>
-            <p class="-mt-3 ml-1 text-xs text-ink-muted wrap-anywhere">
+            <p class="text-xs text-ink-muted wrap-anywhere">
               <Show
                 when={existing()}
                 fallback={
@@ -412,7 +391,7 @@ export function musicUpload() {
           </Show>
           <Show when={suggested()}>
             {(albums) => (
-              <div class="-mt-3 space-y-2 rounded-lg border border-line bg-field p-3 text-xs">
+              <div class="space-y-2 rounded-lg border border-line bg-field p-3 text-xs">
                 <p class="text-ink-muted">
                   You already have an album with this title. Is this song part of it?
                 </p>
@@ -428,7 +407,7 @@ export function musicUpload() {
             )}
           </Show>
           <Show when={editingAlbumArtist() && albumMatch().status !== "none"}>
-            <label class="-mt-2 ml-1 flex items-center gap-2 text-xs text-ink-muted">
+            <label class="flex items-center gap-2 text-xs text-ink-muted">
               <span class="shrink-0">The album is by</span>
               <input
                 type="text"
@@ -439,7 +418,7 @@ export function musicUpload() {
                   setAlbumArtist(e.currentTarget.value);
                   setAlbumArtists([]);
                 }}
-                placeholder={credit() || "Album artist..."}
+                placeholder={credit() || "Album artist"}
                 class="flex-1 min-w-0 rounded-md bg-field border border-line-strong px-2 py-1.5 text-ink focus:border-accent focus:outline-none"
               />
             </label>
@@ -457,42 +436,39 @@ export function musicUpload() {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              class={`
-                w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl 
-                bg-canvas text-ink shadow-2xl 
-                border border-line
+              role="dialog"
+              aria-modal="true"
+              aria-label="Add song"
+              class="w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl
+                bg-canvas text-ink shadow-2xl border border-line
                 md:grid md:grid-cols-[280px_minmax(0,1fr)]
-                transition-all duration-500 ease-out
-                ${isReady() ? "opacity-100 translate-y-0 scale-100" : "opacity-0 translate-y-4 scale-95"}
-              `}
+                transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none
+                starting:opacity-0 starting:translate-y-2"
             >
               <div class="flex flex-col gap-6 bg-panel p-6 md:border-r md:border-line relative overflow-hidden">
-                <div
-                  class="absolute top-0 left-0 w-full h-full opacity-20 pointer-events-none blur-3xl"
-                  style={{
-                    background: `radial-gradient(circle at center, ${coverColor() ?? "transparent"}, transparent 70%)`,
-                  }}
-                />
+                <ArtBackdrop src={cover()} class="inset-0" />
 
-                <div class="relative z-10 aspect-square w-full overflow-hidden rounded-lg shadow-cover">
-                  <img
-                    crossOrigin="anonymous"
-                    src={`data:${props.thumbnailMime};base64,${props.thumbnailBase64}`}
-                    alt="cover"
-                    onLoad={handleImageLoad}
-                    onError={handleImageError}
-                    class="h-full w-full object-cover transition-transform duration-500 hover:scale-105"
-                  />
+                <div class="relative aspect-square w-full overflow-hidden rounded-lg bg-art shadow-cover">
+                  <Show
+                    when={cover()}
+                    fallback={
+                      <div class="flex h-full items-center justify-center text-ink-muted">
+                        <MusicNote size={32} />
+                      </div>
+                    }
+                  >
+                    {(src) => <img src={src()} alt="" class="h-full w-full object-cover" />}
+                  </Show>
                 </div>
 
-                <div class="relative z-10 space-y-2 text-xs font-medium text-ink-muted">
-                  <div class="flex justify-between border-b border-line pb-2">
+                <div class="relative space-y-2 text-xs font-medium text-ink/80">
+                  <div class="flex justify-between border-b border-ink/15 pb-2">
                     <span>Size</span>
                     <span class="text-ink">
                       {formatFileSize(props.fileSize) || "unknown"}
                     </span>
                   </div>
-                  <div class="flex justify-between border-b border-line pb-2">
+                  <div class="flex justify-between border-b border-ink/15 pb-2">
                     <span>Length</span>
                     <span class="text-ink">
                       {formatDuration(props.durationMs) || "-:--"}
@@ -509,24 +485,24 @@ export function musicUpload() {
 
               <div class="flex flex-col justify-between p-6 md:p-8 relative">
                 <div class="space-y-5">
-                  <h2 class="text-xl font-bold tracking-tight text-ink mb-6">
-                    Edit Metadata
+                  <h2 class="text-xl font-semibold text-ink mb-6">
+                    Add song
                   </h2>
 
                   <div class="group space-y-1">
-                    <label class="text-xs text-ink font-semibold ml-1">
+                    <label class="text-xs text-ink font-semibold">
                       Title
                     </label>
                     <WrappingInput
                       label="Title"
                       value={title()}
                       onInput={setTitle}
-                      placeholder="Add title..."
+                      placeholder="Title"
                     />
                   </div>
 
                   <div class="space-y-1">
-                    <label class="text-xs text-ink font-semibold ml-1">
+                    <label class="text-xs text-ink font-semibold">
                       Artist
                     </label>
                     <ArtistInput
@@ -539,19 +515,21 @@ export function musicUpload() {
                     />
                   </div>
 
-                  <div class="space-y-1">
-                    <label class="text-xs text-ink font-semibold ml-1">
-                      Album
-                    </label>
-                    <WrappingInput
-                      label="Album"
-                      value={album()}
-                      onInput={setAlbum}
-                      placeholder="Add album..."
-                    />
-                  </div>
+                  <div class="space-y-2">
+                    <div class="space-y-1">
+                      <label class="text-xs text-ink font-semibold">
+                        Album
+                      </label>
+                      <WrappingInput
+                        label="Album"
+                        value={album()}
+                        onInput={setAlbum}
+                        placeholder="Album"
+                      />
+                    </div>
 
-                  <AlbumMatchInfo />
+                    <AlbumMatchInfo />
+                  </div>
                 </div>
 
                 <Show when={saveError()}>
@@ -562,7 +540,7 @@ export function musicUpload() {
                   <button
                     onClick={handleCancel}
                     disabled={saving()}
-                    class="rounded-lg px-6 py-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
+                    class="rounded-lg px-5 h-10 text-sm font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
                   >
                     {isDownload() ? "Discard" : "Cancel"}
                   </button>
@@ -570,14 +548,10 @@ export function musicUpload() {
                   <button
                     onClick={saveTrack}
                     disabled={saving()}
-                    class="rounded-lg px-8 py-2.5 text-sm font-bold bg-accent text-on-accent
-                      transition-all hover:scale-105 hover:bg-accent-hover"
+                    class="rounded-lg px-5 h-10 text-sm font-semibold bg-accent text-on-accent
+                      transition-colors hover:bg-accent-hover disabled:opacity-40"
                   >
-                    {isDownload()
-                      ? saving()
-                        ? "Adding..."
-                        : "Add to Library"
-                      : "Save Changes"}
+                    {saving() ? "Adding…" : "Add to library"}
                   </button>
                 </div>
               </div>
