@@ -1,4 +1,4 @@
-import { Component } from 'solid-js';
+import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 
 interface SongInfoProps {
   cover: string;
@@ -6,62 +6,71 @@ interface SongInfoProps {
   artist: string;
 }
 
-const SongInfo: Component<SongInfoProps> = (props) => {
+const SCROLL_SPEED = 40; // pixels per second
+
+// One line of text. If it's too long, hovering slides it just far enough to read the end.
+// It fades out at both sides, in the padding: the text itself is only in there while it's too
+// long. The left padding is taken from the gap next to it, so the text still lines up
+function ScrollingTitle(props: { text: string }) {
+  let box!: HTMLDivElement;
+  let text!: HTMLParagraphElement;
+  const [hidden, setHidden] = createSignal(0); // how many pixels don't fit
+  const [hovered, setHovered] = createSignal(false);
+
+  const measure = () => {
+    const { paddingLeft, paddingRight } = getComputedStyle(box);
+    const room = box.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight);
+    setHidden(Math.max(0, Math.ceil(text.offsetWidth - room)));
+  };
+
+  onMount(() => {
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    observer.observe(text);
+    onCleanup(() => observer.disconnect());
+  });
+
+  // a new song starts at its beginning, also when the mouse is still here
+  createEffect((previous) => {
+    if (previous !== undefined && previous !== props.text) setHovered(false);
+    return props.text;
+  });
+
+  const sliding = () => hovered() && hidden() > 0;
+
   return (
-    <>
-      <style>
-        {`
-          @keyframes scroll-text {
-            0%, 15% { transform: translateX(0); }
-            100% { transform: translateX(-100%); }
-          }
-          .hover-scroll:hover .scroll-inner {
-            display: inline-block;
-            animation: scroll-text 8s linear infinite alternate;
-          }
-        `}
-      </style>
-
-      {/* Using Grid: [Image] [Text] 
-         grid-cols-[auto_1fr] ensures the text takes only remaining space 
-         and strictly respects the parent width.
-      */}
-      <div class="grid grid-cols-[auto_1fr] items-center gap-3 w-full max-w-full overflow-hidden">
-        
-        {/* Cover Art */}
-        <div class="relative flex-shrink-0">
-          <img
-            src={props.cover}
-            alt={props.title}
-            class="w-14 h-14 rounded-md shadow-sm object-cover"
-          />
-        </div>
-
-        {/* Text Container */}
-        <div class="flex flex-col justify-center min-w-0 overflow-hidden">
-          
-          {/* Song Title: Scrolls on hover if too long */}
-          <div 
-            class="hover-scroll relative w-full overflow-hidden whitespace-nowrap mask-linear-fade"
-            title={props.title} // Native browser tooltip as backup
-          >
-            <h3 
-              class="scroll-inner font-semibold text-sm cursor-default text-ink"
-            >
-              {props.title}
-            </h3>
-          </div>
-
-          {/* Artist Name */}
-          <p
-            class="text-xs truncate hover:underline cursor-pointer text-ink-muted hover:text-ink transition-colors"
-          >
-            {props.artist}
-          </p>
-        </div>
-      </div>
-    </>
+    <div
+      ref={box}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      class="-ml-3 pl-3 pr-5 overflow-hidden
+        mask-[linear-gradient(to_right,transparent,black_0.75rem,black_calc(100%-1.25rem),transparent)]"
+    >
+      <p
+        ref={text}
+        class="w-max whitespace-nowrap text-sm font-semibold text-ink cursor-default
+          motion-reduce:transition-none!"
+        style={{
+          transform: `translateX(${sliding() ? -hidden() : 0}px)`,
+          transition: sliding()
+            ? `transform ${hidden() / SCROLL_SPEED}s linear 0.3s`
+            : "transform 0.2s ease-out",
+        }}
+      >
+        {props.text}
+      </p>
+    </div>
   );
-};
+}
 
-export default SongInfo;
+export default function SongInfo(props: SongInfoProps) {
+  return (
+    <div class="grid grid-cols-[auto_1fr] items-center gap-3 w-full">
+      <img src={props.cover} alt="" class="size-14 rounded-md shadow-sm object-cover" />
+      <div class="min-w-0">
+        <ScrollingTitle text={props.title} />
+        <p class="text-xs truncate cursor-default text-ink-muted">{props.artist}</p>
+      </div>
+    </div>
+  );
+}

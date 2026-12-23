@@ -72,10 +72,10 @@ const Controls: Component<ControlsProps> = (props) => {
 
         <button
           onClick={props.onPlayPause}
-          class="flex items-center justify-center w-8 h-8 rounded-full bg-playing text-on-playing hover:scale-105 transition-transform"
+          class="flex items-center justify-center w-8 h-8 rounded-full bg-playing text-on-playing hover:brightness-110 transition-[filter]"
           aria-label={props.isPlaying ? 'Pause' : 'Play'}
         >
-          {props.isPlaying ? <PauseFill size={18} /> : <PlayFill size={18} />}
+          {props.isPlaying ? <PauseFill size={16} /> : <PlayFill size={16} />}
         </button>
 
         <button 

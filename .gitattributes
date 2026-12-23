@@ -1,6 +1,7 @@
 * text eol=lf
 
-# never convert line endings in fonts, it corrupts them
+# never convert line endings in fonts and pictures, it corrupts them
+*.gif binary
 *.ttf binary
 *.otf binary
 *.woff binary
