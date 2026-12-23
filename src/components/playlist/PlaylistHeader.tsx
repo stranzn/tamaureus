@@ -10,6 +10,7 @@ import {
   PushPinSlash,
 } from "../icons";
 import PlaylistCover from "./PlaylistCover";
+import ArtBackdrop from "../art-backdrop";
 
 interface Props {
   name: string;
@@ -36,14 +37,29 @@ interface Props {
 }
 
 export default function PlaylistHeader(props: Props) {
+  // without a cover of its own, the first of the four on it
+  const backdrop = () => {
+    const track = props.coverTracks[0];
+    return (
+      props.coverAssetUrl ??
+      (track ? `data:${track.thumbnail_mime};base64,${track.thumbnail_base64}` : null)
+    );
+  };
+
   return (
-    <div class="px-6 pt-5 pb-6 shrink-0">
+    <>
+    <ArtBackdrop
+      src={backdrop()}
+      class="inset-x-0 top-0 h-84 mask-[linear-gradient(to_bottom,black_35%,transparent)]"
+    />
+
+    <div class="relative px-6 pt-5 pb-6 shrink-0">
 
       {/* Top bar */}
       <div class="flex items-center justify-between mb-6">
         <button
           onclick={props.onBack}
-          class="flex items-center gap-1.5 text-xs text-ink-muted
+          class="flex items-center gap-1.5 text-xs text-ink/80
             hover:text-ink transition-colors"
         >
           <ArrowLeft size={14} />
@@ -56,8 +72,8 @@ export default function PlaylistHeader(props: Props) {
               onclick={props.onTogglePin}
               title={props.isPinned ? "Remove from the sidebar" : "Show in the sidebar"}
               class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm
-                text-ink-muted hover:text-ink
-                border border-line hover:border-line-strong
+                text-ink/80 hover:text-ink
+                border border-ink/25 hover:border-ink/50
                 transition-all"
             >
               <Show when={props.isPinned} fallback={<PushPin size={13} />}>
@@ -68,8 +84,8 @@ export default function PlaylistHeader(props: Props) {
             <button
               onclick={props.onEdit}
               class="flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-sm
-                text-ink-muted hover:text-ink
-                border border-line hover:border-line-strong
+                text-ink/80 hover:text-ink
+                border border-ink/25 hover:border-ink/50
                 transition-all"
             >
               <PencilSimple size={13} />
@@ -81,7 +97,7 @@ export default function PlaylistHeader(props: Props) {
             <button
               onclick={props.onCancel}
               class="px-4 py-1.5 rounded-lg text-sm
-                text-ink-muted hover:text-ink
+                text-ink/80 hover:text-ink
                 hover:bg-raised transition-all"
             >
               Cancel
@@ -147,7 +163,7 @@ export default function PlaylistHeader(props: Props) {
 
         {/* Metadata */}
         <div class="flex-1 min-w-0 pb-1">
-          <p class="text-sm font-semibold text-ink-muted mb-3">
+          <p class="text-sm font-semibold text-ink/80 mb-3">
             Playlist
           </p>
 
@@ -168,7 +184,7 @@ export default function PlaylistHeader(props: Props) {
                 value={props.name}
                 onInput={(e) => props.onNameChange(e.currentTarget.value)}
               />
-              <PencilSimple size={15} class="text-ink-muted shrink-0" />
+              <PencilSimple size={15} class="text-ink/80 shrink-0" />
             </div>
           </Show>
 
@@ -177,7 +193,7 @@ export default function PlaylistHeader(props: Props) {
             when={props.isEditing}
             fallback={
               <Show when={props.description}>
-                <p class="text-sm text-ink-muted mb-4">{props.description}</p>
+                <p class="text-sm text-ink/80 mb-4">{props.description}</p>
               </Show>
             }
           >
@@ -190,7 +206,7 @@ export default function PlaylistHeader(props: Props) {
                 onInput={(e) => props.onDescriptionChange(e.currentTarget.value)}
                 placeholder="Add a description…"
               />
-              <PencilSimple size={13} class="text-ink-muted shrink-0 mt-1" />
+              <PencilSimple size={13} class="text-ink/80 shrink-0 mt-1" />
             </div>
           </Show>
 
@@ -210,8 +226,8 @@ export default function PlaylistHeader(props: Props) {
               <button
                 onclick={props.onShuffle}
                 class="flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold
-                  text-ink-muted border border-line
-                  hover:border-line-strong hover:text-ink
+                  text-ink/80 border border-ink/25
+                  hover:border-ink/50 hover:text-ink
                   active:scale-95 transition-all"
               >
                 <Shuffle size={16} />
@@ -219,7 +235,7 @@ export default function PlaylistHeader(props: Props) {
               </button>
             </Show>
 
-            <p class="text-xs text-ink-muted">
+            <p class="text-xs text-ink/80">
               {props.trackCount} {props.trackCount === 1 ? "song" : "songs"}
               <Show when={props.trackCount > 0}> · {props.totalDuration}</Show>
             </p>
@@ -227,5 +243,6 @@ export default function PlaylistHeader(props: Props) {
         </div>
       </div>
     </div>
+    </>
   );
 }

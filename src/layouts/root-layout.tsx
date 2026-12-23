@@ -31,8 +31,9 @@ const RootLayout: ParentComponent = (props) => {
                     <Menu />
                 </Show>
                 
+                {/* relative: the blurred covers of the album and playlist pages fill it */}
                 <main 
-                    class="flex-1 bg-canvas text-ink transition-colors duration-300 overflow-y-auto"
+                    class="relative flex-1 bg-canvas text-ink transition-colors duration-300 overflow-y-auto"
                     classList={{
                         "pl-6 pt-6": !isSetup(),
                         "flex items-center justify-center": isSetup() // Center the setup content
