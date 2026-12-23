@@ -32,7 +32,14 @@
    rounded-md     small things inside those: icon buttons, thumbnails
    rounded-full   only what's really round: play button, sliders, switches, progress bars.
                   Never a button with text or a field, that makes it a pill
+
+   Nearly square, half of what Tailwind has. Change them here, for the whole app
    ──────────────────────────────────────────────────────────────────────────── */
+@theme {
+  --radius-xl: 6px;
+  --radius-lg: 4px;
+  --radius-md: 3px;
+}
 
 /* ─── Colours ────────────────────────────────────────────────────────────────
 

@@ -18,7 +18,7 @@ const links = [
 // end up past the menu's edge (w-29). At rest their right side sits 8px inside that edge.
 // Goes on an element inside a "group" link. Colours follow "selected" right away, "out" slides
 const tileClass = (selected: boolean, out: boolean) =>
-  `border transition-[translate] duration-200 ease-out motion-reduce:transition-none
+  `rounded-r-lg border transition-[translate] duration-200 ease-out motion-reduce:transition-none
     group-focus-visible:outline-2 group-focus-visible:-outline-offset-4
     group-focus-visible:outline-accent
     ${out ? "translate-x-7" : "translate-x-0 group-hover:translate-x-3.5"}
@@ -66,7 +66,7 @@ export default function Sidebar() {
               // when slid out
               <A href={href} class="group block w-36 h-14 -ml-9 shrink-0 outline-none">
                 <span
-                  class={`flex h-full items-center justify-end gap-2 px-2.5 text-[13px] font-medium
+                  class={`flex h-full items-center justify-end gap-2 px-2.5 text-sm font-medium
                     ${tileClass(selected(), slidOutPath() === href)}
                     ${
                       selected()
@@ -75,7 +75,7 @@ export default function Sidebar() {
                     }`}
                 >
                   {label}
-                  <Icon size={18} class="shrink-0" />
+                  <Icon size={16} class="shrink-0" />
                 </span>
               </A>
             );
@@ -103,7 +103,7 @@ export default function Sidebar() {
                       e.preventDefault();
                       setContextMenu({ x: e.clientX, y: e.clientY, playlist });
                     }}
-                    class={`block size-20 shrink-0 border
+                    class={`block size-20 shrink-0 rounded-lg overflow-hidden border
                       focus-visible:outline-2 focus-visible:-outline-offset-4
                       focus-visible:outline-accent
                       ${
@@ -124,7 +124,7 @@ export default function Sidebar() {
                     <Tooltip.Portal>
                       <Tooltip.Content
                         class="z-50 max-w-64 px-3 py-2 pointer-events-none shadow-lg
-                          bg-panel border border-line"
+                          rounded-lg bg-panel border border-line"
                       >
                         <p class="text-sm font-medium break-words text-ink">
                           {playlist.name}

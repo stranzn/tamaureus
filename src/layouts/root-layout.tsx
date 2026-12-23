@@ -25,7 +25,7 @@ const RootLayout: ParentComponent = (props) => {
                 </Show>
             </TitleBar>
 
-            <div class="flex flex-1 flex-row transition-colors duration-300 overflow-hidden">
+            <div class="flex flex-1 flex-row overflow-hidden">
                 {/* 1. Hide the Menu if we are in Setup */}
                 <Show when={!isSetup()}>
                     <Menu />
@@ -33,7 +33,7 @@ const RootLayout: ParentComponent = (props) => {
                 
                 {/* relative: the blurred covers of the album and playlist pages fill it */}
                 <main 
-                    class="relative flex-1 bg-canvas text-ink transition-colors duration-300 overflow-y-auto"
+                    class="relative flex-1 bg-canvas text-ink overflow-y-auto"
                     classList={{
                         "pl-6 pt-6": !isSetup(),
                         "flex items-center justify-center": isSetup() // Center the setup content
