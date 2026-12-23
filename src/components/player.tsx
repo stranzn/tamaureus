@@ -54,7 +54,7 @@ export default function Player() {
         {/* Right: Width 30% - Aligned End */}
         <div class="flex justify-end items-center gap-3 w-[30%] min-w-[180px]">
           <button
-            class="transition-colors p-1"
+            class="p-2 rounded-md hover:bg-raised transition-colors"
             classList={{
               "text-accent": queueStore.isOpen(),
               "text-ink-muted hover:text-ink": !queueStore.isOpen(),
@@ -62,7 +62,7 @@ export default function Player() {
             onClick={() => queueStore.setIsOpen(!queueStore.isOpen())}
             aria-label="Toggle queue"
           >
-            <Playlist size={18} />
+            <Playlist size={16} />
           </button>
           <Volume 
             volume={volume()}

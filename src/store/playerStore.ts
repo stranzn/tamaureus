@@ -1,12 +1,11 @@
 import { createSignal, createMemo, createRoot, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import defaultCover from "../assets/default-cover.gif";
 
-const FALLBACK_COVER =
-  "https://media.tenor.com/ifD1GaekwpoAAAAi/uma-musume-agnes-tachyon.gif";
 
 const coverUrl = (base64: string | null | undefined, mime: string | null | undefined) =>
-  base64 ? `data:${mime || "image/jpeg"};base64,${base64}` : FALLBACK_COVER;
+  base64 ? `data:${mime || "image/jpeg"};base64,${base64}` : defaultCover;
 
 // slider position (0-100) to signal strength (0-1). Hearing isn't linear: a quarter of the
 // signal still sounds about half as loud, so a straight conversion is loud right from the
@@ -35,9 +34,9 @@ function createPlayerStore() {
   const [volume, setVolume] = createSignal([savedVolume()]);
   const [isMuted, setIsMuted] = createSignal(false);
 
-  const [songTitle, setSongTitle] = createSignal("Song Title");
-  const [artistName, setArtistName] = createSignal("Artist Name");
-  const [albumCover, setAlbumCover] = createSignal(FALLBACK_COVER);
+  const [songTitle, setSongTitle] = createSignal("Nothing playing");
+  const [artistName, setArtistName] = createSignal("");
+  const [albumCover, setAlbumCover] = createSignal(defaultCover);
 
   // Versioning to prevent stale position updates after seek
   let localVersion = 0;
@@ -150,7 +149,7 @@ function createPlayerStore() {
     setCurrentPath(null);
     setSongTitle("Nothing playing");
     setArtistName("");
-    setAlbumCover(FALLBACK_COVER);
+    setAlbumCover(defaultCover);
     setDuration(0);
     setCurrentTime(0);
     setIsPlaying(false);
