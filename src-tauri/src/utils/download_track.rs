@@ -9,7 +9,7 @@
 
 use base64::{engine::general_purpose, Engine as _};
 use lofty::config::WriteOptions;
-use lofty::prelude::{Accessor, AudioFile, TagExt, TaggedFileExt};
+use lofty::prelude::{AudioFile, TagExt, TaggedFileExt};
 use lofty::probe::Probe;
 use lofty::tag::{ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
@@ -857,6 +857,7 @@ pub async fn cleanup_download_dirs(app: &AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lofty::prelude::Accessor;
 
     fn meta(title: &str, uploader: &str) -> YtdlpMetadata {
         YtdlpMetadata {

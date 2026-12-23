@@ -240,6 +240,17 @@
   }
 }
 
+/* ─── Window corners ─────────────────────────────────────────────────────── */
+/* Windows rounds the window itself (see lib.rs). On Linux it's transparent and the page
+   rounds itself: put window-corners on everything that covers the whole window */
+.rounds-window body {
+  background-color: transparent;
+}
+
+.rounds-window:not(.maximized) .window-corners {
+  border-radius: var(--radius-lg);
+}
+
 /* ─── Menu playlists ─────────────────────────────────────────────────────── */
 /* no scrollbar (it would float over the page); the faded ends show there's more */
 .menu-playlists {
