@@ -4,6 +4,7 @@ mod playback_queue;
 mod player;
 mod user_config;
 mod utils;
+mod waveform;
 
 use crate::player::AudioPlayer;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
@@ -128,6 +129,7 @@ pub fn run() {
             db::get_track_details,
             db::add_track,
             db::remove_track,
+            waveform::get_waveform,
             // playlist functions
             db::get_playlist,
             db::get_playlists_with_previews,

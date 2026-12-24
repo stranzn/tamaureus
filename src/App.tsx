@@ -14,6 +14,7 @@ import RootLayout from "./layouts/root-layout";
 import TitleBar from "./components/title-bar";
 import { queueStore } from "./store/queueStore";
 import { loadSettings } from "./store/settingsStore";
+import "./store/waveformStore"; // makes waveforms from the first song on, whatever page is open
 
 // --- Global State Context ---
 const AppStateContext = createContext<{
