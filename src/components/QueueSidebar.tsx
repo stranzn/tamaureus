@@ -296,8 +296,7 @@ function TrackRow(props: {
       ? imageUrl(props.track.thumbnail_base64, props.track.thumbnail_mime)
       : null;
 
-  // on a cover the text is light in every theme, as the cover is always darkened
-  const mutedText = () => (cover() ? "text-on-overlay/80" : "text-ink-muted");
+  const mutedText = () => (cover() ? "text-on-cover-tint/80" : "text-ink-muted");
 
   return (
     // content-visibility: cards that are scrolled out of view aren't drawn, as blurring
@@ -317,7 +316,7 @@ function TrackRow(props: {
       onClick={props.onClick}
       onKeyDown={(e) => props.onClick && onActivate(e, props.onClick)}
     >
-      {/* The cover again, blurred and darkened. Larger than the card, as a blur fades out at
+      {/* The cover again, blurred and tinted with the theme. Larger than the card, as a blur fades out at
           its edges */}
       <Show when={cover()}>
         {(src) => (
@@ -326,9 +325,9 @@ function TrackRow(props: {
               src={src()}
               alt=""
               class="absolute -inset-5 size-[calc(100%+2.5rem)] max-w-none object-cover
-                blur-[10px] brightness-80 saturate-125"
+                row-backdrop"
             />
-            <div class="absolute inset-0 bg-overlay" />
+            <div class="absolute inset-0 bg-cover-tint" />
           </div>
         )}
       </Show>
@@ -353,7 +352,7 @@ function TrackRow(props: {
       <div class="flex-1 min-w-0">
         <p
           class={`text-sm truncate ${props.active ? "font-semibold" : "font-medium"} ${
-            cover() ? "text-on-overlay" : props.active ? "text-playing" : "text-ink"
+            cover() ? "text-on-cover-tint" : props.active ? "text-playing" : "text-ink"
           }`}
         >
           {props.track.title}
@@ -376,7 +375,7 @@ function TrackRow(props: {
             class={`absolute -right-1 p-1.5 rounded-md opacity-0 group-hover/row:opacity-100
               focus-visible:opacity-100 transition-opacity ${
                 cover()
-                  ? "text-on-overlay hover:bg-overlay"
+                  ? "text-on-cover-tint hover:bg-cover-tint"
                   : "text-ink-muted hover:text-ink hover:bg-raised"
               }`}
             onClick={(e) => {

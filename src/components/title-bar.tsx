@@ -30,11 +30,11 @@ export default function TitleBar(props: ParentProps) {
 
       {/* App name */}
       <div class="pointer-events-none flex items-center gap-2 pl-3">
-        {/* its pale parts need something dark behind them in the light theme */}
+        {/* its pale parts need something dark behind them in a light theme */}
         <img
           src={appIcon}
           alt=""
-          class="size-7 rounded-md [html:not(.dark,.midnight)_&]:bg-ink"
+          class="size-7 rounded-md bg-logo"
         />
         <span class="text-sm font-semibold text-ink">Tamaureus</span>
       </div>
