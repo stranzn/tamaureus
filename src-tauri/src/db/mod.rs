@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
 
 use crate::{
-    models::{AppState as Database, ExtractedTrack, Playlist, PlaylistPreview, Track},
+    models::{AppState as Database, ExtractedTrack, Playlist, PlaylistPreview, Track, TrackDetails},
     utils::tag_reader::read_text_tags,
 };
 
@@ -80,6 +80,25 @@ impl Database {
             .fetch_all(&self.db)
             .await
             .map_err(db_err)
+    }
+
+    pub async fn get_track_details(&self, track_id: i64) -> Result<TrackDetails, String> {
+        // dates look like 2023 or 2023-05-01, totals like 11: CAST reads the number at the
+        // start and gives 0 when there is none
+        sqlx::query_as(
+            "SELECT t.album_id, t.track_number,
+                (SELECT NULLIF(CAST(value AS INTEGER), 0) FROM track_tags
+                 WHERE track_id = t.id AND key IN ('TRACKTOTAL', 'TOTALTRACKS')
+                 LIMIT 1) AS track_total,
+                (SELECT NULLIF(CAST(substr(value, 1, 4) AS INTEGER), 0) FROM track_tags
+                 WHERE track_id = t.id AND key IN ('DATE', 'YEAR')
+                 ORDER BY key LIMIT 1) AS year
+             FROM tracks t WHERE t.id = ?",
+        )
+        .bind(track_id)
+        .fetch_one(&self.db)
+        .await
+        .map_err(db_err)
     }
 
     // opting to have struct as argument here because of the number of properties
@@ -449,6 +468,14 @@ pub async fn remove_track(state: tauri::State<'_, Database>, track_id: i64) -> R
     state.remove_track(track_id).await
 }
 
+#[tauri::command]
+pub async fn get_track_details(
+    state: tauri::State<'_, Database>,
+    track_id: i64,
+) -> Result<TrackDetails, String> {
+    state.get_track_details(track_id).await
+}
+
 #[cfg(test)]
 pub(crate) async fn test_library() -> Database {
     let pool = sqlx::sqlite::SqlitePoolOptions::new()
@@ -598,6 +625,38 @@ mod tests {
         for table in ["artists", "albums", "artworks", "track_artists", "album_artists"] {
             assert_eq!(count(&lib, table).await, 0, "{table}");
         }
+    }
+
+    #[tokio::test]
+    async fn track_details_come_from_the_song_and_its_tags() {
+        use lofty::{config::WriteOptions, prelude::*, tag::*};
+        let path = crate::utils::tag_reader::tests::silent_wav("track-details");
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.set_track(3);
+        tag.set_track_total(11);
+        tag.insert_text(ItemKey::RecordingDate, "2023-05-01".to_string());
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+
+        let lib = test_library().await;
+        let mut s = song("1", "A");
+        s.file_path = path.to_string_lossy().into_owned();
+        s.track_number = Some(3);
+        let id = lib.add_track(s).await.unwrap();
+        let details = lib.get_track_details(id).await.unwrap();
+        assert!(details.album_id.is_some());
+        assert_eq!(
+            (details.track_number, details.track_total, details.year),
+            (Some(3), Some(11), Some(2023))
+        );
+        std::fs::remove_file(path).unwrap();
+
+        // no album, no tags
+        let mut s = song("2", "A");
+        s.album = String::new();
+        let id = lib.add_track(s).await.unwrap();
+        let none = TrackDetails { album_id: None, track_number: None, track_total: None, year: None };
+        assert_eq!(lib.get_track_details(id).await.unwrap(), none);
+        assert!(lib.get_track_details(999).await.is_err());
     }
 
     #[tokio::test]

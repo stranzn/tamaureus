@@ -9,6 +9,14 @@ export interface Track {
   thumbnail_mime: string | null;
 }
 
+// mirrors the Rust TrackDetails struct
+export interface TrackDetails {
+  album_id: number | null;
+  track_number: number | null;
+  track_total: number | null;
+  year: number | null;
+}
+
 export interface Album {
   id: number;
   title: string;

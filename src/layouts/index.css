@@ -25,6 +25,15 @@
   --font-sans: 'Exo 2', ui-sans-serif, system-ui, sans-serif;
 }
 
+/* ─── Animations ─────────────────────────────────────────────────────────── */
+@theme {
+  --animate-fade-in: fade-in 0.4s ease-out;
+
+  @keyframes fade-in {
+    from { opacity: 0; }
+  }
+}
+
 /* ─── Corners ────────────────────────────────────────────────────────────────
 
    rounded-xl     big boxes: windows, the panels of a page

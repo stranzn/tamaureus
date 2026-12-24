@@ -125,6 +125,7 @@ pub fn run() {
             db::albums::find_album_match,
             // track functions
             db::get_tracks_with_names,
+            db::get_track_details,
             db::add_track,
             db::remove_track,
             // playlist functions
