@@ -78,12 +78,17 @@
    Status     success, warning, danger, and on-status for text on top of them
               danger-soft    background of a hovered delete action
    Overlay    overlay        darkens a cover or the page; on-overlay is text on it
+              cover-tint     over the blurred cover of a song in the queue, strong enough to
+                             read on-cover-tint on any cover
+   Logo       logo           behind the app's icon, whose pale parts don't show on a light page
 
    The covers bring the colour, so surfaces are nearly grey and a theme has one strong
    colour: playing is either the same as accent, or a pale one next to it (Midnight)
 
-   A theme is one block that sets all of these. New one: copy a block, then add its
-   class name to THEME_OPTIONS in components/theme-toggle.tsx
+   A theme is one block that sets all of these, and color-scheme: light or dark, for what
+   the browser draws itself. Nothing else in the app knows which themes there are. New one:
+   copy the Dark block, also for a light theme, then add its class name to THEME_OPTIONS in
+   components/theme-toggle.tsx. What a block leaves out is as in Light
    ──────────────────────────────────────────────────────────────────────────── */
 
 /* ─── Light: soft stone and gold ─────────────────────────────────────────── */
@@ -122,6 +127,11 @@
   --color-danger-soft:  #f0d3d5;
   --color-on-status:    #ffffff;
 
+  --color-cover-tint:    rgb(243 242 239 / 0.68);
+  --color-on-cover-tint: #1b1a18;
+
+  --color-logo:          #1b1a18;
+
   /* the same in every theme: covers don't change with it */
   --color-overlay:      rgb(0 0 0 / 0.55);
   --color-on-overlay:   #ffffff;
@@ -129,11 +139,14 @@
 
 /* outside @theme, as Tailwind would copy it into its class and ignore the other themes */
 :root {
+  color-scheme: light;
   --cover-shadow: 0 16px 36px -12px rgb(27 26 24 / 0.35);
   /* the blur ends up 8 times as large, see components/art-backdrop.tsx.
      evens a blurred cover out towards the theme, so text is readable on any cover */
   --art-filter: blur(5px) contrast(0.6) brightness(1.25) saturate(0.95);
   --art-opacity: 0.34;
+  /* the blurred cover of a song in the queue, below cover-tint */
+  --row-filter: blur(10px) saturate(1.05);
 }
 
 @utility shadow-cover {
@@ -146,8 +159,15 @@
   opacity: var(--art-opacity);
 }
 
+/* see TrackRow in components/QueueSidebar.tsx */
+@utility row-backdrop {
+  filter: var(--row-filter);
+}
+
 /* ─── Dark: charcoal and gold ────────────────────────────────────────────── */
 .dark {
+  color-scheme: dark;
+
   --color-canvas:       #151413;
   --color-panel:        #1e1c1b;
   --color-raised:       #2a2826;
@@ -179,13 +199,21 @@
   --color-danger-soft:  #3c2220;
   --color-on-status:    #1a0c0a;
 
+  --color-cover-tint:    var(--color-overlay);
+  --color-on-cover-tint: var(--color-on-overlay);
+
+  --color-logo:          transparent;
+
   --cover-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.65);
   --art-filter: blur(5px) brightness(0.6) saturate(1.25);
   --art-opacity: 0.45;
+  --row-filter: blur(10px) brightness(0.8) saturate(1.25);
 }
 
 /* ─── Midnight: night blue, playing in moonlight ─────────────────────────── */
 .midnight {
+  color-scheme: dark;
+
   --color-canvas:       #0d111b;
   --color-panel:        #161b28;
   --color-raised:       #202738;
@@ -217,16 +245,21 @@
   --color-danger-soft:  #3a1f2b;
   --color-on-status:    #1c0a0e;
 
+  --color-cover-tint:    var(--color-overlay);
+  --color-on-cover-tint: var(--color-on-overlay);
+
+  --color-logo:          transparent;
+
   --cover-shadow: 0 20px 48px -12px rgb(2 4 10 / 0.75);
   --art-filter: blur(5px) brightness(0.6) saturate(1.25);
   --art-opacity: 0.45;
+  --row-filter: blur(10px) brightness(0.8) saturate(1.25);
 }
 
 /* ─── What the browser draws itself ──────────────────────────────────────── */
 @layer base {
   /* scrollbars in the queue, dropdown lists, checkboxes... */
-  :root { color-scheme: light; accent-color: var(--color-accent); }
-  :root:is(.dark, .midnight) { color-scheme: dark; }
+  :root { accent-color: var(--color-accent); }
 
   /* also behind the pages while they load */
   body {
