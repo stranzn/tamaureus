@@ -76,6 +76,15 @@ pub struct Track {
     pub thumbnail_mime: Option<String>,
 }
 
+// what the Listen page shows about the playing song, on top of what's in the queue
+#[derive(Debug, Clone, PartialEq, FromRow, Serialize)]
+pub struct TrackDetails {
+    pub album_id: Option<i64>,
+    pub track_number: Option<i64>,
+    pub track_total: Option<i64>, // according to the file, not how many are in the library
+    pub year: Option<i64>,
+}
+
 // a song that isn't in the library yet
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
