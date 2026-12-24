@@ -1,5 +1,6 @@
 import { For } from "solid-js";
 import { MusicNote } from "../icons";
+import { imageUrl } from "../../utils/image";
 
 interface Thumb {
   base64: string;
@@ -37,7 +38,7 @@ export default function PlaylistCover(props: Props) {
             <div class="w-full h-full overflow-hidden">
               {thumb ? (
                 <img
-                  src={`data:${thumb.mime};base64,${thumb.base64}`}
+                  src={imageUrl(thumb.base64, thumb.mime)}
                   class="w-full h-full object-cover"
                 />
               ) : (

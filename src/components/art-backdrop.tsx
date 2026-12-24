@@ -12,11 +12,13 @@ export default function ArtBackdrop(props: { src: string | null; class?: string 
           class={`absolute overflow-hidden pointer-events-none ${props.class ?? ""}`}
           aria-hidden="true"
         >
-          {/* larger than its box, as a blur fades out at its edges */}
+          {/* larger than its box, as a blur fades out at its edges. Blurred at 1/8 of its size and
+              then enlarged: it looks the same, but a blur this large would freeze the page */}
           <img
             src={src()}
             alt=""
-            class="art-backdrop absolute -inset-20 size-[calc(100%+10rem)] max-w-none object-cover"
+            class="art-backdrop absolute -top-20 -left-20 size-[calc((100%+10rem)/8)] max-w-none
+              origin-top-left scale-800 object-cover"
           />
         </div>
       )}

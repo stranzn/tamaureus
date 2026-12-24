@@ -2,10 +2,11 @@ import { createSignal, createMemo, createRoot, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import defaultCover from "../assets/default-cover.gif";
+import { imageUrl } from "../utils/image";
 
 
 const coverUrl = (base64: string | null | undefined, mime: string | null | undefined) =>
-  base64 ? `data:${mime || "image/jpeg"};base64,${base64}` : defaultCover;
+  base64 ? imageUrl(base64, mime) : defaultCover;
 
 // slider position (0-100) to signal strength (0-1). Hearing isn't linear: a quarter of the
 // signal still sounds about half as loud, so a straight conversion is loud right from the

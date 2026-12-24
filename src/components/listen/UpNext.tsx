@@ -3,6 +3,7 @@ import { PlayFill } from "../icons";
 import { queueStore, type QueueTrack } from "../../store/queueStore";
 import { formatDuration } from "../../utils/format";
 import defaultCover from "../../assets/default-cover.gif";
+import { imageUrl } from "../../utils/image";
 
 const ROW_HEIGHT = 52; // h-13
 const STACKED_ROWS = 3;
@@ -52,7 +53,7 @@ export default function UpNext(props: { stacked: boolean }) {
 function UpNextRow(props: { track: QueueTrack; onPlay: () => void }) {
   const cover = () =>
     props.track.thumbnail_base64
-      ? `data:${props.track.thumbnail_mime};base64,${props.track.thumbnail_base64}`
+      ? imageUrl(props.track.thumbnail_base64, props.track.thumbnail_mime)
       : defaultCover;
 
   return (

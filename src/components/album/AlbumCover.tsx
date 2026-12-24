@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import { VinylRecord } from "../icons";
 import type { Album } from "../../types/library";
+import { imageUrl } from "../../utils/image";
 
 // one cover (the first song's), unlike the four-tile collage of a playlist
 export default function AlbumCover(props: { album: Album; class?: string }) {
@@ -14,10 +15,12 @@ export default function AlbumCover(props: { album: Album; class?: string }) {
           </div>
         }
       >
-        <img
-          src={`data:${props.album.thumbnail_mime};base64,${props.album.thumbnail_base64}`}
-          class="w-full h-full object-cover"
-        />
+        {(base64) => (
+          <img
+            src={imageUrl(base64(), props.album.thumbnail_mime)}
+            class="w-full h-full object-cover"
+          />
+        )}
       </Show>
     </div>
   );

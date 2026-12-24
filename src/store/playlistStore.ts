@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import type { Playlist } from "../types/library";
+import { imageUrl } from "../utils/image";
 
 // shared by the menu and the Library page, so both show the same playlists
 const [playlists, setPlaylists] = createSignal<Playlist[]>([]);
@@ -12,7 +13,7 @@ async function readCover(path: string | null): Promise<string | null> {
   try {
     const base64 = await invoke<string>("read_file_as_base64", { path });
     const ext = path.split(".").pop()?.toLowerCase() ?? "";
-    return `data:${MIME_BY_EXT[ext] ?? "image/jpeg"};base64,${base64}`;
+    return imageUrl(base64, MIME_BY_EXT[ext]);
   } catch {
     return null;
   }
