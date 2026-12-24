@@ -1,6 +1,7 @@
 import { For } from "solid-js";
 import { PlayFill, PauseFill } from "../icons";
 import type { Track } from "../../types/library";
+import { imageUrl } from "../../utils/image";
 
 interface Props {
   tracks: Track[];
@@ -29,7 +30,7 @@ export default function TrackGrid(props: Props) {
             >
               {track.thumbnail_base64 ? (
                 <img
-                  src={`data:${track.thumbnail_mime};base64,${track.thumbnail_base64}`}
+                  src={imageUrl(track.thumbnail_base64, track.thumbnail_mime)}
                   class="w-full h-full object-cover"
                 />
               ) : (

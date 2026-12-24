@@ -120,8 +120,9 @@
 /* outside @theme, as Tailwind would copy it into its class and ignore the other themes */
 :root {
   --cover-shadow: 0 16px 36px -12px rgb(19 27 46 / 0.35);
-  /* evens a blurred cover out towards the theme, so text is readable on any cover */
-  --art-filter: blur(40px) contrast(0.6) brightness(1.5) saturate(1.8);
+  /* the blur ends up 8 times as large, see components/art-backdrop.tsx.
+     evens a blurred cover out towards the theme, so text is readable on any cover */
+  --art-filter: blur(5px) contrast(0.6) brightness(1.5) saturate(1.8);
   --art-opacity: 0.4;
 }
 
@@ -165,7 +166,7 @@
   --color-on-status:    #140b0a;
 
   --cover-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.65);
-  --art-filter: blur(40px) brightness(0.6) saturate(1.6);
+  --art-filter: blur(5px) brightness(0.6) saturate(1.6);
   --art-opacity: 0.45;
 }
 
@@ -199,7 +200,7 @@
   --color-on-status:    #1d0a08;
 
   --cover-shadow: 0 20px 48px -12px rgb(4 2 14 / 0.75);
-  --art-filter: blur(40px) brightness(0.6) saturate(1.6);
+  --art-filter: blur(5px) brightness(0.6) saturate(1.6);
   --art-opacity: 0.45;
 }
 

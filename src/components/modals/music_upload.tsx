@@ -14,6 +14,7 @@ import ArtistInput from "./ArtistInput";
 import WrappingInput from "./WrappingInput";
 import ArtBackdrop from "../art-backdrop";
 import { MusicNote } from "../icons";
+import { imageUrl } from "../../utils/image";
 
 interface ModalProps {
   filePath: string;
@@ -79,7 +80,7 @@ export function musicUpload() {
     const [saveError, setSaveError] = createSignal<string | null>(null);
     const isDownload = () => props.source === "download";
     const cover = () =>
-      props.thumbnailBase64 ? `data:${props.thumbnailMime};base64,${props.thumbnailBase64}` : null;
+      props.thumbnailBase64 ? imageUrl(props.thumbnailBase64, props.thumbnailMime) : null;
 
     const splitCredit = async (text: string, listed: string[] = []) => {
       try {

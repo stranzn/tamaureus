@@ -11,6 +11,7 @@ import {
 } from "../icons";
 import PlaylistCover from "./PlaylistCover";
 import ArtBackdrop from "../art-backdrop";
+import { imageUrl } from "../../utils/image";
 
 interface Props {
   name: string;
@@ -42,7 +43,7 @@ export default function PlaylistHeader(props: Props) {
     const track = props.coverTracks[0];
     return (
       props.coverAssetUrl ??
-      (track ? `data:${track.thumbnail_mime};base64,${track.thumbnail_base64}` : null)
+      (track ? imageUrl(track.thumbnail_base64, track.thumbnail_mime) : null)
     );
   };
 

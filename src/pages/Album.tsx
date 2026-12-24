@@ -8,6 +8,7 @@ import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
 import { playerStore } from "../store/playerStore";
 import { queueStore } from "../store/queueStore";
 import type { Album as AlbumInfo } from "../types/library";
+import { imageUrl } from "../utils/image";
 
 // Like a playlist, but read-only: which songs are on an album is decided by the songs
 export default function Album() {
@@ -36,7 +37,7 @@ export default function Album() {
   const coverSrc = () => {
     const album = data()?.album;
     return album?.thumbnail_base64
-      ? `data:${album.thumbnail_mime};base64,${album.thumbnail_base64}`
+      ? imageUrl(album.thumbnail_base64, album.thumbnail_mime)
       : null;
   };
 

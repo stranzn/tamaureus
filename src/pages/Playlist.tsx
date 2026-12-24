@@ -9,6 +9,7 @@ import LibraryPicker from "../components/playlist/LibraryPicker";
 
 import { queueStore } from "../store/queueStore";
 import { loadPlaylists, pinnedPlaylists, setPlaylistPinned } from "../store/playlistStore";
+import { imageUrl } from "../utils/image";
 
 // The menu can jump straight from one playlist to another, which only changes the id in
 // the URL. keyed rebuilds the page for each id, so nothing carries over between playlists
@@ -121,7 +122,7 @@ function PlaylistView(props: { id: number }) {
               : ext === "webp"
                 ? "image/webp"
                 : "image/jpeg";
-          setCoverAssetUrl(`data:${mime};base64,${base64}`);
+          setCoverAssetUrl(imageUrl(base64, mime));
         } catch (err) {
           console.error("Failed to load cover:", err);
         }
@@ -171,7 +172,7 @@ function PlaylistView(props: { id: number }) {
             : ext === "webp"
               ? "image/webp"
               : "image/jpeg";
-        setDraftCoverAssetUrl(`data:${mime};base64,${base64}`);
+        setDraftCoverAssetUrl(imageUrl(base64, mime));
       } catch (err) {
         console.error("Failed to load cover:", err);
         setDraftCoverAssetUrl(null);
@@ -247,7 +248,7 @@ function PlaylistView(props: { id: number }) {
             : ext === "webp"
               ? "image/webp"
               : "image/jpeg";
-        setDraftCoverAssetUrl(`data:${mime};base64,${base64}`);
+        setDraftCoverAssetUrl(imageUrl(base64, mime));
       } catch (err) {
         console.error("Failed to read cover image:", err);
       }

@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { imageUrl } from "../../utils/image";
 
 interface Props {
   thumbnail_base64?: string | null;
@@ -20,10 +21,12 @@ export default function ThumbCell(props: Props) {
           </div>
         }
       >
-        <img
-          src={`data:${props.thumbnail_mime};base64,${props.thumbnail_base64}`}
-          class="w-full h-full object-cover"
-        />
+        {(base64) => (
+          <img
+            src={imageUrl(base64(), props.thumbnail_mime)}
+            class="w-full h-full object-cover"
+          />
+        )}
       </Show>
     </div>
   );

@@ -4,6 +4,7 @@ import { queueStore, type QueueTrack } from "../store/queueStore";
 import { formatDuration } from "../utils/format";
 import { onActivate } from "../utils/keyboard";
 import defaultCover from "../assets/default-cover.gif";
+import { imageUrl } from "../utils/image";
 
 const headerButton = "p-1.5 rounded-md transition-colors";
 const inactive = "text-ink-muted hover:text-ink";
@@ -292,7 +293,7 @@ function TrackRow(props: {
 }) {
   const cover = () =>
     props.track.thumbnail_base64
-      ? `data:${props.track.thumbnail_mime};base64,${props.track.thumbnail_base64}`
+      ? imageUrl(props.track.thumbnail_base64, props.track.thumbnail_mime)
       : null;
 
   // on a cover the text is light in every theme, as the cover is always darkened
