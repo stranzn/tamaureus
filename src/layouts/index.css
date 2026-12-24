@@ -69,6 +69,9 @@
               accent-hover   an accent button being hovered
               accent-soft    background of something selected
               on-accent      text on accent
+              --background-color-accent, -accent-hover and -playing: what bg-accent, bg-accent-hover
+                             and bg-playing use instead. Light needs it: gold has to be dark
+                             to be readable as text, but is brown when it fills a button
    Playing    playing        the song that's playing and its progress, nothing else
               playing-soft   background of its row
               on-playing     text on playing
@@ -76,40 +79,47 @@
               danger-soft    background of a hovered delete action
    Overlay    overlay        darkens a cover or the page; on-overlay is text on it
 
+   The covers bring the colour, so surfaces are nearly grey and a theme has one strong
+   colour: playing is either the same as accent, or a pale one next to it (Midnight)
+
    A theme is one block that sets all of these. New one: copy a block, then add its
    class name to THEME_OPTIONS in components/theme-toggle.tsx
    ──────────────────────────────────────────────────────────────────────────── */
 
-/* ─── Light: cobalt, playing in orange ───────────────────────────────────── */
+/* ─── Light: soft stone and gold ─────────────────────────────────────────── */
 @theme {
   /* removes Tailwind's own colours (gray-400, white...), as they ignore the theme */
   --color-*: initial;
 
-  --color-canvas:       #f5f7fc;
-  --color-panel:        #ffffff;
-  --color-raised:       #e6ebf6;
-  --color-field:        #ffffff;
-  --color-art:          #d5dceb;
+  --color-canvas:       #e7e5e1;
+  --color-panel:        #f3f2ef;
+  --color-raised:       #d9d6d0;
+  --color-field:        #f3f2ef;
+  --color-art:          #cfcbc4;
 
-  --color-line:         #c6cfe0;
-  --color-line-strong:  #7a88a3;
+  --color-line:         #cbc7bf;
+  --color-line-strong:  #757169;
 
-  --color-ink:          #131b2e;
-  --color-ink-muted:    #51607c;
+  --color-ink:          #1b1a18;
+  --color-ink-muted:    #504d47;
 
-  --color-accent:       #1f50d2;
-  --color-accent-hover: #173fae;
-  --color-accent-soft:  #dde7fd;
-  --color-on-accent:    #ffffff;
+  --color-accent:       #6a4a00;
+  --color-accent-hover: #513800;
+  --color-accent-soft:  #f2dc9f;
+  --color-on-accent:    #1f1603;
 
-  --color-playing:      #b34a00;
-  --color-playing-soft: #ffe9d9;
-  --color-on-playing:   #ffffff;
+  --color-playing:      #6a4a00;
+  --color-playing-soft: #f2dc9f;
+  --color-on-playing:   #1f1603;
 
-  --color-success:      #13703f;
-  --color-warning:      #755b00;
-  --color-danger:       #bd1a4a;
-  --color-danger-soft:  #fde4ea;
+  --background-color-accent:       #dba32e;
+  --background-color-accent-hover: #cc9523;
+  --background-color-playing:      #dba32e;
+
+  --color-success:      #335c2f;
+  --color-warning:      #8a4200;
+  --color-danger:       #a51b38;
+  --color-danger-soft:  #f0d3d5;
   --color-on-status:    #ffffff;
 
   /* the same in every theme: covers don't change with it */
@@ -119,11 +129,11 @@
 
 /* outside @theme, as Tailwind would copy it into its class and ignore the other themes */
 :root {
-  --cover-shadow: 0 16px 36px -12px rgb(19 27 46 / 0.35);
+  --cover-shadow: 0 16px 36px -12px rgb(27 26 24 / 0.35);
   /* the blur ends up 8 times as large, see components/art-backdrop.tsx.
      evens a blurred cover out towards the theme, so text is readable on any cover */
-  --art-filter: blur(5px) contrast(0.6) brightness(1.5) saturate(1.8);
-  --art-opacity: 0.4;
+  --art-filter: blur(5px) contrast(0.6) brightness(1.25) saturate(0.95);
+  --art-opacity: 0.34;
 }
 
 @utility shadow-cover {
@@ -136,71 +146,79 @@
   opacity: var(--art-opacity);
 }
 
-/* ─── Dark: green, playing in amber ──────────────────────────────────────── */
+/* ─── Dark: charcoal and gold ────────────────────────────────────────────── */
 .dark {
-  --color-canvas:       #111513;
-  --color-panel:        #1a201d;
-  --color-raised:       #242c28;
-  --color-field:        #0b0e0d;
-  --color-art:          #2a332e;
+  --color-canvas:       #151413;
+  --color-panel:        #1e1c1b;
+  --color-raised:       #2a2826;
+  --color-field:        #0e0d0d;
+  --color-art:          #312e2c;
 
-  --color-line:         #38423d;
-  --color-line-strong:  #6c7c74;
+  --color-line:         #3a3734;
+  --color-line-strong:  #7b756e;
 
-  --color-ink:          #e8eeea;
-  --color-ink-muted:    #a1afa8;
+  --color-ink:          #eeebe7;
+  --color-ink-muted:    #aca59d;
 
-  --color-accent:       #46c487;
-  --color-accent-hover: #66d79f;
-  --color-accent-soft:  #16342a;
-  --color-on-accent:    #05140d;
+  --color-accent:       #e2b05c;
+  --color-accent-hover: #edc47f;
+  --color-accent-soft:  #322a1b;
+  --color-on-accent:    #1b1305;
 
-  --color-playing:      #f3b23c;
-  --color-playing-soft: #33270f;
-  --color-on-playing:   #1c1303;
+  --color-playing:      #e2b05c;
+  --color-playing-soft: #322a1b;
+  --color-on-playing:   #1b1305;
 
-  --color-success:      #7bd389;
-  --color-warning:      #e3d45c;
-  --color-danger:       #ff8078;
-  --color-danger-soft:  #3d1e1d;
-  --color-on-status:    #140b0a;
+  --background-color-accent:       var(--color-accent);
+  --background-color-accent-hover: var(--color-accent-hover);
+  --background-color-playing:      var(--color-playing);
+
+  --color-success:      #a3c293;
+  --color-warning:      #e4d07a;
+  --color-danger:       #f08a80;
+  --color-danger-soft:  #3c2220;
+  --color-on-status:    #1a0c0a;
 
   --cover-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.65);
-  --art-filter: blur(5px) brightness(0.6) saturate(1.6);
+  --art-filter: blur(5px) brightness(0.6) saturate(1.25);
   --art-opacity: 0.45;
 }
 
-/* ─── Midnight: violet, playing in pink ──────────────────────────────────── */
+/* ─── Midnight: night blue, playing in moonlight ─────────────────────────── */
 .midnight {
-  --color-canvas:       #0f0c20;
-  --color-panel:        #191533;
-  --color-raised:       #251f49;
-  --color-field:        #0a0817;
-  --color-art:          #2b2453;
+  --color-canvas:       #0d111b;
+  --color-panel:        #161b28;
+  --color-raised:       #202738;
+  --color-field:        #080b13;
+  --color-art:          #273045;
 
-  --color-line:         #3a3268;
-  --color-line-strong:  #786db6;
+  --color-line:         #2d364a;
+  --color-line-strong:  #69758f;
 
-  --color-ink:          #efecff;
-  --color-ink-muted:    #b1a9d8;
+  --color-ink:          #e8ecf5;
+  --color-ink-muted:    #a3a7b1;
 
-  --color-accent:       #a88cff;
-  --color-accent-hover: #bea9ff;
-  --color-accent-soft:  #2c2260;
-  --color-on-accent:    #140a33;
+  --color-accent:       #82a8f7;
+  --color-accent-hover: #a3c0fa;
+  --color-accent-soft:  #1b2745;
+  --color-on-accent:    #0a1326;
 
-  --color-playing:      #ff7fb8;
-  --color-playing-soft: #3b1a3a;
-  --color-on-playing:   #330a1d;
+  --color-playing:      #e8d6a8;
+  --color-playing-soft: #1e2432;
+  --color-on-playing:   #1d170a;
 
-  --color-success:      #62d6a6;
-  --color-warning:      #f1cb66;
-  --color-danger:       #ff8b66;
-  --color-danger-soft:  #42202a;
-  --color-on-status:    #1d0a08;
+  --background-color-accent:       var(--color-accent);
+  --background-color-accent-hover: var(--color-accent-hover);
+  --background-color-playing:      var(--color-playing);
 
-  --cover-shadow: 0 20px 48px -12px rgb(4 2 14 / 0.75);
-  --art-filter: blur(5px) brightness(0.6) saturate(1.6);
+  --color-success:      #8fc7b4;
+  --color-warning:      #e6c274;
+  --color-danger:       #f2909a;
+  --color-danger-soft:  #3a1f2b;
+  --color-on-status:    #1c0a0e;
+
+  --cover-shadow: 0 20px 48px -12px rgb(2 4 10 / 0.75);
+  --art-filter: blur(5px) brightness(0.6) saturate(1.25);
   --art-opacity: 0.45;
 }
 
@@ -217,7 +235,7 @@
   }
 
   ::selection {
-    background-color: var(--color-accent);
+    background-color: var(--background-color-accent);
     color: var(--color-on-accent);
   }
 

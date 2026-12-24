@@ -70,7 +70,7 @@ export default function Sidebar() {
                     ${tileClass(selected(), slidOutPath() === href)}
                     ${
                       selected()
-                        ? "text-accent"
+                        ? "text-ink"
                         : "text-ink-muted group-hover:text-ink"
                     }`}
                 >
