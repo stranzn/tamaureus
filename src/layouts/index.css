@@ -132,6 +132,11 @@
 
   --color-logo:          #1b1a18;
 
+  /* outlines of the open tab or playlist (border-selected, ring-selected) and of the song
+     that's playing (ring-playing): as bright as the buttons, in every theme */
+  --color-selected:     var(--background-color-accent);
+  --ring-color-playing: var(--background-color-playing);
+
   /* the same in every theme: covers don't change with it */
   --color-overlay:      rgb(0 0 0 / 0.55);
   --color-on-overlay:   #ffffff;

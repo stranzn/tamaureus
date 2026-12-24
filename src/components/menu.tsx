@@ -24,7 +24,7 @@ const tileClass = (selected: boolean, out: boolean) =>
     ${out ? "translate-x-7" : "translate-x-0 group-hover:translate-x-3.5"}
     ${
       selected
-        ? "bg-accent-soft border-accent"
+        ? "bg-accent-soft border-selected"
         : `bg-canvas group-hover:bg-raised
            border-line group-hover:border-line-strong`
     }`;
@@ -108,7 +108,7 @@ export default function Sidebar() {
                       focus-visible:outline-accent
                       ${
                         location.pathname === href
-                          ? "border-accent ring-1 ring-accent"
+                          ? "border-selected ring-1 ring-selected"
                           : "border-line hover:border-line-strong"
                       }`}
                   >
