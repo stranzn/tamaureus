@@ -46,3 +46,22 @@ windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dw
 [dev-dependencies]
 tokio = { version = "1.40", features = ["macros", "rt"] }
 
+# decoding a whole song for its waveform is about 30 times slower without optimizations, so
+# the audio libraries always have them, also in dev builds
+[profile.dev.package]
+rodio = { opt-level = 3 }
+symphonia-bundle-flac = { opt-level = 3 }
+symphonia-bundle-mp3 = { opt-level = 3 }
+symphonia-codec-aac = { opt-level = 3 }
+symphonia-codec-adpcm = { opt-level = 3 }
+symphonia-codec-alac = { opt-level = 3 }
+symphonia-codec-pcm = { opt-level = 3 }
+symphonia-codec-vorbis = { opt-level = 3 }
+symphonia-core = { opt-level = 3 }
+symphonia-format-caf = { opt-level = 3 }
+symphonia-format-isomp4 = { opt-level = 3 }
+symphonia-format-mkv = { opt-level = 3 }
+symphonia-format-ogg = { opt-level = 3 }
+symphonia-format-riff = { opt-level = 3 }
+symphonia-metadata = { opt-level = 3 }
+symphonia-utils-xiph = { opt-level = 3 }

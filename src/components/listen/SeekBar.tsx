@@ -1,8 +1,38 @@
-import { Show, createSignal } from "solid-js";
+import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { playerStore } from "../../store/playerStore";
+import { waveformStore } from "../../store/waveformStore";
 import { formatDuration } from "../../utils/format";
 
 const time = (seconds: number) => formatDuration(seconds * 1000);
+
+const HEIGHT = 44; // px, h-11
+const BAR = 3;
+const GAP = 2;
+const MIN_BAR = 3; // silence is still a visible bar
+
+// The bars as a shape to cut the seek bar into, as many as fit the width
+function barsPath(peaks: number[], width: number) {
+  const count = Math.min(peaks.length, Math.floor((width + GAP) / (BAR + GAP)));
+  const volumes = Array.from({ length: count }, (_, i) => {
+    const part = peaks.slice(
+      Math.floor((i * peaks.length) / count),
+      Math.floor(((i + 1) * peaks.length) / count),
+    );
+    return part.reduce((sum, peak) => sum + peak, 0) / part.length;
+  });
+  const loudest = Math.max(1, ...volumes);
+  // most of a modern song is about as loud as its loudest part, which would be a flat block.
+  // The power brings its middle bar down to half the height, as far as that's reasonable
+  const middle = [...volumes].sort((a, b) => a - b)[Math.floor(count / 2)] / loudest;
+  const power = middle > 0.5 ? Math.min(3, Math.log(0.5) / Math.log(Math.min(0.99, middle))) : 1;
+  const step = (width - BAR) / Math.max(1, count - 1); // the last bar ends at the edge
+  return volumes
+    .map((volume, i) => {
+      const height = Math.max(MIN_BAR, Math.round((volume / loudest) ** power * HEIGHT));
+      return `M${(i * step).toFixed(1)} ${HEIGHT}v-${height}h${BAR}v${height}z`;
+    })
+    .join("");
+}
 
 // seconds; Shift makes the arrows jump further
 const KEY_STEPS: Record<string, number> = {
@@ -14,13 +44,26 @@ const KEY_STEPS: Record<string, number> = {
   PageDown: -30,
 };
 
-// The large seek bar of the Listen page. Hovering shows the time a click would go to
+// The large seek bar of the Listen page: the song's waveform, or a plain line until there is
+// one. Hovering shows the time a click would go to
 export default function SeekBar(props: { title: string }) {
   const { duration, displayTime, isPlaying, isDragging, setIsDragging, previewSeek, commitSeek, seek } =
     playerStore;
 
   let bar!: HTMLDivElement;
   const [hovered, setHovered] = createSignal<number | null>(null); // 0-1
+
+  const [width, setWidth] = createSignal(0);
+  onMount(() => {
+    const observer = new ResizeObserver(() => setWidth(bar.clientWidth));
+    observer.observe(bar);
+    onCleanup(() => observer.disconnect());
+  });
+
+  const bars = createMemo(() => {
+    const peaks = waveformStore.currentPeaks();
+    return peaks && width() > 0 ? barsPath(peaks, width()) : null;
+  });
 
   const progress = () => (duration() > 0 ? Math.min(1, displayTime() / duration()) : 0);
   const percent = (ratio: number) => `${ratio * 100}%`;
@@ -74,9 +117,13 @@ export default function SeekBar(props: { title: string }) {
         onPointerLeave={() => setHovered(null)}
         onLostPointerCapture={onLostCapture}
         onKeyDown={onKeyDown}
-        class="relative flex h-8 cursor-pointer touch-none select-none items-center rounded-md"
+        class="relative mb-1.5 flex h-11 cursor-pointer touch-none select-none items-center rounded-md"
       >
-        <div class="relative h-2 w-full overflow-hidden rounded-full bg-ink/20">
+        <div
+          class="relative w-full overflow-hidden bg-ink/25"
+          classList={{ "h-2 rounded-full": !bars(), "h-full": !!bars() }}
+          style={{ "clip-path": bars() ? `path("${bars()}")` : undefined }}
+        >
           <Show when={hovered()}>
             {(ratio) => (
               <div class="absolute inset-y-0 left-0 bg-ink/20" style={{ width: percent(ratio()) }} />
