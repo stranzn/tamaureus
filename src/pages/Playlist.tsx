@@ -263,8 +263,13 @@ function PlaylistView(props: { id: number }) {
   // ── Drag & drop ───────────────────────────────────────────────
   const handleDragStart = (i: number) => setDragIndex(i);
   const handleDragOver = (e: DragEvent, i: number) => {
+    if (dragIndex() === null) return; // something other than a song from this list
     e.preventDefault();
     setDragOverIndex(i);
+  };
+  const endDrag = () => {
+    setDragIndex(null);
+    setDragOverIndex(null);
   };
   const handleDrop = () => {
     const from = dragIndex(),
@@ -275,17 +280,20 @@ function PlaylistView(props: { id: number }) {
       arr.splice(to, 0, moved);
       setDraftTracks(arr);
     }
-    setDragIndex(null);
-    setDragOverIndex(null);
+    endDrag();
   };
 
+
+  // the current song is one of this playlist's
+  const isPlaylistActive = createMemo(() =>
+    playlistTracks().some((t) => t.file_path === currentPath()),
+  );
 
   const handlePlayHeader = async () => {
       const tracks = playlistTracks();
       if (!tracks[0]) return;
 
-      const isPlaylistActive = tracks.some((t) => t.file_path === currentPath());
-      if (isPlaylistActive) {
+      if (isPlaylistActive()) {
         await playerStore.togglePlay();
         return;
       }
@@ -355,6 +363,7 @@ function PlaylistView(props: { id: number }) {
           totalDuration={totalDuration()}
           isEditing={isEditing()}
           isPinned={isPinned()}
+          isPlaying={isPlaylistActive() && isPlaying()}
           isSaving={isSaving()}
           saveSuccess={saveSuccess()}
           onBack={() => navigate(-1)}
@@ -388,11 +397,14 @@ function PlaylistView(props: { id: number }) {
             <PlaylistTrackList
               tracks={draftTracks()}
               isEditing={true}
+              dragIndex={dragIndex()}
               dragOverIndex={dragOverIndex()}
               onRemove={removeTrack}
               onDragStart={handleDragStart}
               onDragOver={handleDragOver}
+              onDragLeave={() => setDragOverIndex(null)}
               onDrop={handleDrop}
+              onDragEnd={endDrag}
             />
             <div class="w-px bg-line my-4 shrink-0" />
             <LibraryPicker

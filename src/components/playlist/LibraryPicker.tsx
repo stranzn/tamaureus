@@ -11,7 +11,7 @@ interface Props {
 
 export default function LibraryPicker(props: Props) {
   return (
-    <div class="relative flex-1 flex flex-col min-h-0 px-5 py-4">
+    <div class="relative flex-1 flex flex-col min-w-0 min-h-0 px-5 py-4">
       <p class="text-sm font-semibold text-ink mb-3 shrink-0">
         Your library
       </p>

@@ -24,6 +24,7 @@ export default function ThumbCell(props: Props) {
         {(base64) => (
           <img
             src={imageUrl(base64(), props.thumbnail_mime)}
+            draggable={false} // drags the whole row instead of only the picture
             class="w-full h-full object-cover"
           />
         )}

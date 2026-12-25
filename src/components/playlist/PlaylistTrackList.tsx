@@ -9,12 +9,15 @@ interface Props {
   isEditing: boolean;
   currentPath?: string | null;
   isPlaying?: boolean;
+  dragIndex?: number | null;
   dragOverIndex?: number | null;
   onPlay?: (track: any) => void;
   onRemove?: (filePath: string) => void;
   onDragStart?: (index: number) => void;
   onDragOver?: (e: DragEvent, index: number) => void;
+  onDragLeave?: () => void;
   onDrop?: () => void;
+  onDragEnd?: () => void;
 }
 
 export default function PlaylistTrackList(props: Props) {
@@ -47,9 +50,17 @@ export default function PlaylistTrackList(props: Props) {
               return (
                 <div
                   draggable={props.isEditing}
-                  onDragStart={() => props.onDragStart?.(index())}
+                  onDragStart={(e) => {
+                    e.dataTransfer?.setData("text/plain", track.title ?? "");
+                    props.onDragStart?.(index());
+                  }}
                   onDragOver={(e) => props.onDragOver?.(e as DragEvent, index())}
-                  onDrop={() => props.onDrop?.()}
+                  onDragLeave={() => props.onDragLeave?.()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    props.onDrop?.();
+                  }}
+                  onDragEnd={() => props.onDragEnd?.()}
                   onclick={() => !props.isEditing && props.onPlay?.(track)}
                   role={props.isEditing ? undefined : "button"}
                   tabIndex={props.isEditing ? undefined : 0}
@@ -59,7 +70,9 @@ export default function PlaylistTrackList(props: Props) {
                       ? "cursor-grab active:cursor-grabbing"
                       : "cursor-pointer"
                   } ${
-                    props.dragOverIndex === index()
+                    props.isEditing && props.dragIndex === index()
+                      ? "opacity-40"
+                      : props.dragOverIndex === index()
                       ? "bg-accent-soft ring-1 ring-accent"
                       : isActive()
                       ? "bg-playing-soft"
