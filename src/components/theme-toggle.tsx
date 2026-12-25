@@ -1,5 +1,5 @@
-import { createSignal, createEffect, onMount, For } from "solid-js";
-import { CaretDown } from "./icons";
+import { createSignal, createEffect, onMount } from "solid-js";
+import SettingSelect from "./setting-select";
 
 // 1. CONFIGURATION
 const THEME_OPTIONS = [
@@ -67,39 +67,13 @@ export default function ThemeToggle() {
   });
 
   return (
-    <label class="flex items-center justify-between gap-4 py-3 cursor-pointer">
-      <span class="flex flex-col gap-0.5">
-        <span class="text-sm font-medium text-ink">Theme</span>
-        <span class="text-xs text-ink-muted">
-          System follows the light or dark setting of your computer
-        </span>
-      </span>
-
-      {/* keeps the arrow on the select */}
-      <div class="relative shrink-0">
-        <select
-          value={theme()}
-          onChange={(e) => setTheme(e.currentTarget.value as ThemeValue)}
-          class="
-            appearance-none cursor-pointer w-36 h-8
-            pl-3 pr-9 rounded-lg text-sm
-            bg-field 
-            text-ink 
-            border border-line-strong hover:border-ink-muted
-            focus:ring-2 focus:ring-accent focus:outline-none
-            transition-colors
-          "
-        >
-          <For each={THEME_OPTIONS}>
-            {(item) => <option value={item.value}>{item.label}</option>}
-          </For>
-        </select>
-        
-        <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-ink-muted">
-          <CaretDown size={16} />
-        </div>
-      </div>
-    </label>
+    <SettingSelect
+      label="Theme"
+      description="System follows the light or dark setting of your computer"
+      value={theme()}
+      options={THEME_OPTIONS}
+      onChange={(value) => setTheme(value as ThemeValue)}
+    />
   );
 }
 

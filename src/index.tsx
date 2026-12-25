@@ -1,9 +1,11 @@
 /* @refresh reload */
 import { render } from "solid-js/web";
 import { mountTheme } from "./components/theme-toggle";
+import { mountZoom } from "./store/zoomStore";
 import App from "./App";
 
 mountTheme();
+mountZoom();
 
 // Linux doesn't round windows itself, see "Window corners" in index.css
 if (navigator.userAgent.includes("Linux")) {

@@ -8,8 +8,9 @@ import {
   createEffect,
 } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { loadSongs } from "../../store/libraryStore";
-import type { AlbumMatch, ArtistCredit } from "../../types/library";
+import { albums, loadSongs } from "../../store/libraryStore";
+import type { Album, AlbumMatch, ArtistCredit } from "../../types/library";
+import AlbumInput from "./AlbumInput";
 import ArtistInput from "./ArtistInput";
 import WrappingInput from "./WrappingInput";
 import ArtBackdrop from "../art-backdrop";
@@ -140,6 +141,9 @@ export function musicUpload() {
       setCredit(written);
     };
 
+    // the song's own album artist, while a picked album has replaced it
+    let replacedAlbumArtist: { credit: string; names: string[] } | null = null;
+
     createEffect(() => {
       if (!open()) return;
 
@@ -151,8 +155,36 @@ export function musicUpload() {
       setAlbumArtist(props.albumArtist ?? "");
       setAlbumArtists(props.albumArtists ?? []);
       setEditingAlbumArtist(false);
+      replacedAlbumArtist = null;
       setSaveError(null);
     });
+
+    const restoreAlbumArtist = () => {
+      if (!replacedAlbumArtist) return;
+      setAlbumArtist(replacedAlbumArtist.credit);
+      setAlbumArtists(replacedAlbumArtist.names);
+      replacedAlbumArtist = null;
+    };
+
+    const changeAlbum = (text: string) => {
+      restoreAlbumArtist();
+      setAlbum(text);
+    };
+
+    // An album picked from the suggestions. The match goes by title and album artist, so one
+    // on the song that says otherwise would lead to a different album than the picked one
+    const pickAlbum = (picked: Album) => {
+      restoreAlbumArtist();
+      const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+      const shareTitle = albums().filter((a) => same(a.title, picked.title)).length > 1;
+      if ((albumArtist() || shareTitle) && !same(albumArtist(), picked.artist_name)) {
+        replacedAlbumArtist = { credit: albumArtist(), names: albumArtists() };
+        setAlbumArtist(shareTitle ? picked.artist_name : "");
+        setAlbumArtists([]);
+      }
+      setAlbum(picked.title);
+      setJoinAlbumId(picked.id);
+    };
 
     // ask the backend which album these fields lead to. Joining is preselected when it
     // suggests one, and the user's own choice is kept while the suggestions stay the same
@@ -416,6 +448,7 @@ export function musicUpload() {
                 value={albumArtist()}
                 ref={(el) => queueMicrotask(() => el.focus())}
                 onInput={(e) => {
+                  replacedAlbumArtist = null; // the user's own choice stays
                   setAlbumArtist(e.currentTarget.value);
                   setAlbumArtists([]);
                 }}
@@ -521,12 +554,7 @@ export function musicUpload() {
                       <label class="text-xs text-ink font-semibold">
                         Album
                       </label>
-                      <WrappingInput
-                        label="Album"
-                        value={album()}
-                        onInput={setAlbum}
-                        placeholder="Album"
-                      />
+                      <AlbumInput value={album()} onInput={changeAlbum} onPick={pickAlbum} />
                     </div>
 
                     <AlbumMatchInfo />

@@ -5,6 +5,8 @@ interface Props {
   value: string;
   onInput: (text: string) => void;
   placeholder?: string;
+  // ids of the suggestions shown with it and of the one picked, for screen readers
+  suggestions?: { list?: string; active?: string };
 }
 
 // A text field for one line of text that wraps and grows instead of hiding a long name.
@@ -41,6 +43,9 @@ export default function WrappingInput(props: Props) {
       rows={1}
       aria-label={props.label}
       placeholder={props.placeholder}
+      aria-autocomplete={props.suggestions ? "list" : undefined}
+      aria-controls={props.suggestions?.list}
+      aria-activedescendant={props.suggestions?.active}
       onKeyDown={(e) => e.key === "Enter" && !e.isComposing && e.preventDefault()}
       onInput={() => {
         // pasted line breaks become spaces
