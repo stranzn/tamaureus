@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { DotsSixVertical, Broom, Repeat, RepeatOnce, Shuffle, X } from "./icons";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 import { formatDuration } from "../utils/format";
@@ -9,6 +9,8 @@ import { imageUrl } from "../utils/image";
 const headerButton = "p-1.5 rounded-md transition-colors";
 const inactive = "text-ink-muted hover:text-ink";
 const active = "text-accent";
+
+const PAGE_SIZE = 20; // songs shown at first in each list, and added by "Show more"
 
 const DEFAULT_WIDTH = 360;
 const MIN_WIDTH = 260;
@@ -85,6 +87,17 @@ export default function QueueSidebar() {
     setWidth(DEFAULT_WIDTH);
     saveWidth();
   };
+
+  // how many songs of each list are shown. The queue itself always has all of them
+  const [upcomingShown, setUpcomingShown] = createSignal(PAGE_SIZE);
+  const [historyShown, setHistoryShown] = createSignal(PAGE_SIZE);
+
+  // back to short lists the next time the queue is opened
+  createEffect(() => {
+    if (isOpen()) return;
+    setUpcomingShown(PAGE_SIZE);
+    setHistoryShown(PAGE_SIZE);
+  });
 
   // indices are absolute positions in items()
   const [dragFrom, setDragFrom] = createSignal<number | null>(null);
@@ -194,7 +207,7 @@ export default function QueueSidebar() {
               </p>
             </div>
             <div class="flex flex-col">
-              <For each={upcoming()}>
+              <For each={upcoming().slice(0, upcomingShown())}>
                 {(track, i) => {
                   const position = () => upcomingStart() + i();
                   return (
@@ -234,6 +247,10 @@ export default function QueueSidebar() {
                 }}
               </For>
             </div>
+            <ShowMore
+              hidden={upcoming().length - upcomingShown()}
+              onClick={() => setUpcomingShown((n) => n + PAGE_SIZE)}
+            />
           </Show>
 
           <Show when={currentTrack() && upcoming().length === 0}>
@@ -261,7 +278,7 @@ export default function QueueSidebar() {
                 Previously played ({history().length})
               </summary>
               <div class="flex flex-col gap-1 mt-1">
-                <For each={[...history()].reverse()}>
+                <For each={[...history()].reverse().slice(0, historyShown())}>
                   {(track, i) => {
                     const position = () => currentIndex() - 1 - i();
                     return (
@@ -275,10 +292,27 @@ export default function QueueSidebar() {
                   }}
                 </For>
               </div>
+              <ShowMore
+                hidden={history().length - historyShown()}
+                onClick={() => setHistoryShown((n) => n + PAGE_SIZE)}
+              />
             </details>
           </Show>
         </div>
       </div>
+    </Show>
+  );
+}
+
+function ShowMore(props: { hidden: number; onClick: () => void }) {
+  return (
+    <Show when={props.hidden > 0}>
+      <button
+        class="w-full mt-1 py-2 rounded-lg text-xs font-medium text-ink-muted hover:text-ink hover:bg-raised transition-colors"
+        onClick={props.onClick}
+      >
+        Show {Math.min(PAGE_SIZE, props.hidden)} more
+      </button>
     </Show>
   );
 }

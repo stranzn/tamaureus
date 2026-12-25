@@ -1,4 +1,4 @@
-import { Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import {
   Plus,
   SquaresFour,
@@ -12,6 +12,16 @@ import AlbumGrid from "../components/library/AlbumGrid";
 import TrackGrid from "../components/library/TrackGrid";
 import TrackList from "../components/library/TrackList";
 import { useLibrary } from "../types/useLibrary";
+
+const PREVIEW_ROWS = 2; // of playlists and of albums until "Show all", so the songs below aren't buried
+
+// the columns of PlaylistGrid and AlbumGrid: as many 9rem covers as fit, 1rem apart
+const COVER_WIDTH = 144;
+const COVER_GAP = 16;
+
+// out here so they're still open after going to a playlist or album and back
+const [allPlaylists, setAllPlaylists] = createSignal(false);
+const [allAlbums, setAllAlbums] = createSignal(false);
 
 export default function Library() {
   const {
@@ -27,6 +37,23 @@ export default function Library() {
     navigate,
   } = useLibrary();
 
+  // whole rows, whatever the size of the window
+  const [columns, setColumns] = createSignal(4);
+  const previewCount = () => columns() * PREVIEW_ROWS;
+  let playlistsHeader!: HTMLDivElement; // as wide as the grids
+
+  onMount(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      const fit = Math.floor((entry.contentRect.width + COVER_GAP) / (COVER_WIDTH + COVER_GAP));
+      setColumns(Math.max(1, fit));
+    });
+    observer.observe(playlistsHeader);
+    onCleanup(() => observer.disconnect());
+  });
+
+  const shownPlaylists = () => (allPlaylists() ? playlists() : playlists().slice(0, previewCount()));
+  const shownAlbums = () => (allAlbums() ? albums() : albums().slice(0, previewCount()));
+
   const toggleBtnClass = (mode: "grid" | "list") =>
     `flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
       viewMode() === mode
@@ -41,15 +68,23 @@ export default function Library() {
       <h1 class="text-ink text-2xl font-bold">Library</h1>
 
       {/* ── Playlists ─────────────────────────────────────────── */}
-      <div class="flex items-center justify-between mt-8 mb-3">
+      <div ref={playlistsHeader} class="flex items-center justify-between mt-8 mb-3">
         <p class="text-base font-semibold text-ink">Playlists</p>
-        <button
-          onClick={createPlaylist}
-          class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors"
-        >
-          <Plus size={12} />
-          New
-        </button>
+        <div class="flex items-center gap-4">
+          <ShowAll
+            total={playlists().length}
+            preview={previewCount()}
+            open={allPlaylists()}
+            onToggle={() => setAllPlaylists(!allPlaylists())}
+          />
+          <button
+            onClick={createPlaylist}
+            class="flex items-center gap-1 text-xs font-medium text-accent hover:text-accent-hover transition-colors"
+          >
+            <Plus size={12} />
+            New
+          </button>
+        </div>
       </div>
 
       <Show
@@ -57,7 +92,7 @@ export default function Library() {
         fallback={<p class="text-sm text-ink-muted">No playlists yet</p>}
       >
         <PlaylistGrid
-          playlists={playlists()}
+          playlists={shownPlaylists()}
           onNavigate={(id) => navigate(`/playlist/${id}`)}
           onContextMenu={handlePlaylistContextMenu}
         />
@@ -65,13 +100,21 @@ export default function Library() {
 
       {/* ── Albums ────────────────────────────────────────────── */}
       {/* no "New" button: albums come from the songs themselves */}
-      <p class="mt-12 mb-3 text-base font-semibold text-ink">Albums</p>
+      <div class="flex items-center justify-between mt-12 mb-3">
+        <p class="text-base font-semibold text-ink">Albums</p>
+        <ShowAll
+          total={albums().length}
+          preview={previewCount()}
+          open={allAlbums()}
+          onToggle={() => setAllAlbums(!allAlbums())}
+        />
+      </div>
 
       <Show
         when={albums().length > 0}
         fallback={<p class="text-sm text-ink-muted">No albums yet</p>}
       >
-        <AlbumGrid albums={albums()} onNavigate={(id) => navigate(`/album/${id}`)} />
+        <AlbumGrid albums={shownAlbums()} onNavigate={(id) => navigate(`/album/${id}`)} />
       </Show>
 
       {/* ── Songs ─────────────────────────────────────────────── */}
@@ -170,5 +213,19 @@ export default function Library() {
         thumbnailMime={meta().thumbMime}
       />
     </main>
+  );
+}
+
+function ShowAll(props: { total: number; preview: number; open: boolean; onToggle: () => void }) {
+  return (
+    <Show when={props.total > props.preview}>
+      <button
+        onClick={props.onToggle}
+        aria-expanded={props.open}
+        class="text-xs font-medium text-accent hover:text-accent-hover transition-colors"
+      >
+        {props.open ? "Show less" : `Show all ${props.total}`}
+      </button>
+    </Show>
   );
 }
