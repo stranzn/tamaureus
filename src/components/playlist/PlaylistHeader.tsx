@@ -5,6 +5,7 @@ import {
   PencilSimple,
   Check,
   PlayFill,
+  PauseFill,
   Shuffle,
   PushPin,
   PushPinSlash,
@@ -22,6 +23,7 @@ interface Props {
   totalDuration: string;
   isEditing: boolean;
   isPinned: boolean;
+  isPlaying: boolean; // a song from this playlist is playing
   isSaving: boolean;
   saveSuccess: boolean;
   onBack: () => void;
@@ -213,12 +215,14 @@ export default function PlaylistHeader(props: Props) {
             <Show when={!props.isEditing && props.trackCount > 0}>
               <button
                 onclick={props.onPlay}
-                class="flex items-center gap-2 h-10 px-5 rounded-lg
+                class="flex items-center justify-center gap-2 h-10 min-w-28 px-5 rounded-lg
                   bg-accent text-on-accent font-semibold text-sm
                   hover:bg-accent-hover transition-colors"
               >
-                <PlayFill size={16} />
-                Play
+                <Show when={props.isPlaying} fallback={<PlayFill size={16} />}>
+                  <PauseFill size={16} />
+                </Show>
+                {props.isPlaying ? "Pause" : "Play"}
               </button>
 
               <button

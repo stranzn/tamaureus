@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMemo, createResource, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { ArrowLeft, PlayFill, Shuffle } from "../components/icons";
+import { ArrowLeft, PauseFill, PlayFill, Shuffle } from "../components/icons";
 import AlbumCover from "../components/album/AlbumCover";
 import ArtBackdrop from "../components/art-backdrop";
 import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
@@ -61,8 +61,11 @@ export default function Album() {
       ? togglePlay()
       : playFrom(Math.max(0, tracks().indexOf(track)));
 
-  const handlePlay = () =>
-    tracks().some((t) => t.file_path === currentPath()) ? togglePlay() : playFrom(0);
+  // the current song is one of this album's
+  const isAlbumActive = createMemo(() => tracks().some((t) => t.file_path === currentPath()));
+  const isAlbumPlaying = () => isAlbumActive() && isPlaying();
+
+  const handlePlay = () => (isAlbumActive() ? togglePlay() : playFrom(0));
 
   const handleShuffle = () => playFrom(Math.floor(Math.random() * tracks().length), true);
 
@@ -112,12 +115,14 @@ export default function Album() {
                 <div class="flex flex-wrap items-center gap-3">
                   <button
                     onClick={handlePlay}
-                    class="flex items-center gap-2 h-10 px-5 rounded-lg
+                    class="flex items-center justify-center gap-2 h-10 min-w-28 px-5 rounded-lg
                       bg-accent text-on-accent font-semibold text-sm
                       hover:bg-accent-hover transition-colors"
                   >
-                    <PlayFill size={16} />
-                    Play
+                    <Show when={isAlbumPlaying()} fallback={<PlayFill size={16} />}>
+                      <PauseFill size={16} />
+                    </Show>
+                    {isAlbumPlaying() ? "Pause" : "Play"}
                   </button>
                   <button
                     onClick={handleShuffle}

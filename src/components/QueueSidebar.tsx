@@ -199,7 +199,7 @@ export default function QueueSidebar() {
                   const position = () => upcomingStart() + i();
                   return (
                     <div
-                      draggable
+                      draggable="true" // a bare draggable has no value, which means not draggable
                       onDragStart={(e) => {
                         e.dataTransfer?.setData("text/plain", String(track.queue_item_id));
                         setDragFrom(position());
