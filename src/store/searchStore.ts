@@ -3,7 +3,7 @@ import { albums, tracks } from "./libraryStore";
 import { playlists } from "./playlistStore";
 
 // ignores case and accents: "beyonce" finds "Beyoncé"
-const normalize = (text: string) =>
+export const normalize = (text: string) =>
   text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
 interface Entry<T> {
@@ -53,6 +53,7 @@ function createSearchStore() {
   const foundPlaylists = createMemo(() => search(playlistEntries(), normalized()));
 
   return {
+    findAlbums: (text: string) => search(albumEntries(), normalize(text)),
     query,
     setQuery,
     hasQuery: () => normalized() !== "",
@@ -65,3 +66,4 @@ function createSearchStore() {
 }
 
 export const searchStore = createRoot(createSearchStore);
+export const { findAlbums } = searchStore; // for any text, not only what's in the search bar

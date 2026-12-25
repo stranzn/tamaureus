@@ -37,9 +37,9 @@
 /* ─── Corners ────────────────────────────────────────────────────────────────
 
    rounded-xl     big boxes: windows, the panels of a page
-   rounded-lg     buttons, text fields, menus, rows, covers
-   rounded-md     small things inside those: icon buttons, thumbnails
-   rounded-full   only what's really round: play button, sliders, switches, progress bars.
+   rounded-lg     buttons, text fields, switches, menus, rows, covers
+   rounded-md     small things inside those: icon buttons, thumbnails, the knob of a switch
+   rounded-full   only what's really round: play button, sliders, progress bars.
                   Never a button with text or a field, that makes it a pill
 
    Nearly square, half of what Tailwind has. Change them here, for the whole app

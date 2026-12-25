@@ -1,5 +1,12 @@
 import ThemeToggle from "../components/theme-toggle";
 import DeleteFilesToggle from "../components/delete-file-toggle";
+import SettingSelect from "../components/setting-select";
+import { setZoom, zoom, ZOOM_LEVELS } from "../store/zoomStore";
+
+const ZOOM_OPTIONS = ZOOM_LEVELS.map((level) => ({
+  value: String(level),
+  label: `${Math.round(level * 100)}%`,
+}));
 
 export default function Settings() {
   return (
@@ -9,6 +16,13 @@ export default function Settings() {
       <div class="max-w-2xl">
         <h2 class="mt-8 text-base font-semibold text-ink">Appearance</h2>
         <ThemeToggle />
+        <SettingSelect
+          label="Interface size"
+          description="Also Ctrl and + or -, and Ctrl 0 for 100%. In a small window it only gets as large as fits"
+          value={String(zoom())}
+          options={ZOOM_OPTIONS}
+          onChange={(value) => setZoom(Number(value))}
+        />
 
         <h2 class="mt-8 text-base font-semibold text-ink">Library</h2>
         <DeleteFilesToggle />

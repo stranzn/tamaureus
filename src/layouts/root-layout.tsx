@@ -1,4 +1,4 @@
-import { ParentComponent, Show } from "solid-js";
+import { onCleanup, onMount, ParentComponent, Show } from "solid-js";
 import { useLocation } from "@solidjs/router";
 import Menu from "../components/menu";
 import Player from "../components/player";
@@ -6,10 +6,13 @@ import QueueSidebar from "../components/QueueSidebar";
 import SearchBar from "../components/search-bar";
 import TitleBar from "../components/title-bar";
 import { mountTheme } from "../components/theme-toggle";
+import { playerStore } from "../store/playerStore";
+import { onSpace } from "../utils/keyboard";
 import "./index.css";
 
 const RootLayout: ParentComponent = (props) => {
     mountTheme();
+    onMount(() => onCleanup(onSpace(playerStore.togglePlay)));
     
     const location = useLocation();
     
