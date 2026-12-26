@@ -6,8 +6,11 @@ use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
 
 use crate::{
-    models::{AppState as Database, ExtractedTrack, Playlist, PlaylistPreview, Track, TrackDetails},
-    utils::tag_reader::read_text_tags,
+    models::{
+        AppState as Database, EditedTrack, ExtractedTrack, Playlist, PlaylistPreview, Track,
+        TrackDetails,
+    },
+    utils::{tag_reader::read_text_tags, tag_writer::update_tags},
 };
 
 fn db_err(e: sqlx::Error) -> String {
@@ -72,6 +75,78 @@ async fn remove_unused(conn: &mut SqliteConnection) -> Result<(), String> {
     Ok(())
 }
 
+// who a song is by, and how that's written on it
+async fn credited_artists(
+    conn: &mut SqliteConnection,
+    track: &ExtractedTrack,
+) -> Result<(Vec<String>, String), String> {
+    // the artists as confirmed by the user; worked out from the credit if there are none
+    let mut names = artists::clean_names(&track.artists);
+    if names.is_empty() {
+        let known = artists::known_artists(conn).await?;
+        let credited = artists::split_credit(&track.artist, &[], &known);
+        names = credited.into_iter().map(|a| a.name).collect();
+    }
+    let credit = match track.artist.trim() {
+        _ if names.is_empty() => String::new(),
+        "" => names.join(", "),
+        credit => credit.to_string(),
+    };
+    Ok((names, credit))
+}
+
+async fn link_artists(
+    conn: &mut SqliteConnection,
+    track_id: i64,
+    names: &[String],
+) -> Result<(), String> {
+    for (position, name) in names.iter().enumerate() {
+        let artist_id = artists::find_or_create_artist(conn, name).await?;
+        sqlx::query("INSERT INTO track_artists (track_id, artist_id, position) VALUES (?, ?, ?)")
+            .bind(track_id)
+            .bind(artist_id)
+            .bind(position as i64)
+            .execute(&mut *conn)
+            .await
+            .map_err(db_err)?;
+    }
+    Ok(())
+}
+
+async fn track_fields(
+    conn: &mut SqliteConnection,
+    track_id: i64,
+) -> Result<ExtractedTrack, String> {
+    let track: Track = sqlx::query_as(&format!("{TRACK_SELECT} WHERE t.id = ?"))
+        .bind(track_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(db_err)?
+        .ok_or("This song isn't in your library anymore")?;
+    // only when they're known: a guess would become a fact by saving it
+    let album_artists = match track.album_id {
+        Some(id) => albums::known_album_artists(conn, id).await?,
+        None => Vec::new(),
+    };
+    Ok(ExtractedTrack {
+        artists: artists::artists_of_track(conn, track_id).await?,
+        file_path: track.file_path,
+        title: track.title,
+        artist: track.artist_name,
+        album: track.album_name.unwrap_or_default(),
+        album_artist: (!album_artists.is_empty()).then(|| album_artists.join(", ")),
+        album_artists,
+        track_number: track.track_number,
+        disc_number: track.disc_number,
+        album_id: track.album_id,
+        duration_ms: track.duration_ms,
+        file_format: track.file_format,
+        file_size: track.file_size,
+        thumbnail_base64: track.thumbnail_base64.map(|image| image.0),
+        thumbnail_mime: track.thumbnail_mime,
+    })
+}
+
 #[allow(dead_code)]
 impl Database {
     // track queries
@@ -117,19 +192,7 @@ impl Database {
         // one transaction: a failed insert must not leave an empty album or artist behind
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
 
-        // the artists as confirmed by the user; worked out from the credit if there are none
-        let mut names = artists::clean_names(&track.artists);
-        if names.is_empty() {
-            let known = artists::known_artists(&mut tx).await?;
-            let credited = artists::split_credit(&track.artist, &[], &known);
-            names = credited.into_iter().map(|a| a.name).collect();
-        }
-        let credit = match track.artist.trim() {
-            _ if names.is_empty() => String::new(),
-            "" => names.join(", "),
-            credit => credit.to_string(),
-        };
-
+        let (names, credit) = credited_artists(&mut tx, &track).await?;
         let album_id = albums::album_for_track(&mut tx, &track, &names).await?;
         let artwork_id = save_artwork(&mut tx, &track).await?;
 
@@ -152,16 +215,7 @@ impl Database {
         .await
         .map_err(db_err)?;
 
-        for (position, name) in names.iter().enumerate() {
-            let artist_id = artists::find_or_create_artist(&mut tx, name).await?;
-            sqlx::query("INSERT INTO track_artists (track_id, artist_id, position) VALUES (?, ?, ?)")
-                .bind(id)
-                .bind(artist_id)
-                .bind(position as i64)
-                .execute(&mut *tx)
-                .await
-                .map_err(db_err)?;
-        }
+        link_artists(&mut tx, id, &names).await?;
 
         for (position, (key, value)) in tags.iter().enumerate() {
             sqlx::query("INSERT INTO track_tags (track_id, key, position, value) VALUES (?, ?, ?, ?)")
@@ -179,6 +233,69 @@ impl Database {
         tx.commit().await.map_err(db_err)?;
 
         Ok(id)
+    }
+
+    // a song of the library, the way it would be added: the fields that can be edited
+    pub async fn get_track_fields(&self, track_id: i64) -> Result<ExtractedTrack, String> {
+        let mut conn = self.db.acquire().await.map_err(db_err)?;
+        track_fields(&mut conn, track_id).await
+    }
+
+    // Changes the title, artists and album; the rest of `track` is ignored. Returns the song
+    // as it was and as it is now
+    pub async fn update_track(
+        &self,
+        track_id: i64,
+        track: ExtractedTrack,
+    ) -> Result<(ExtractedTrack, ExtractedTrack), String> {
+        let title = track.title.trim().to_string();
+        if title.is_empty() {
+            return Err("The song needs a title".to_string());
+        }
+
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
+        let before = track_fields(&mut tx, track_id).await?;
+        let (names, credit) = credited_artists(&mut tx, &track).await?;
+
+        // a corrected spelling, ex. "daft punk": the same artist as before, so finding it by
+        // name would keep the old one
+        let named_before = before.artists.iter().chain(&before.album_artists);
+        let named_before: Vec<&String> = named_before.collect();
+        for name in names.iter().chain(&track.album_artists).chain(&track.album_artist) {
+            let respelled = |old: &&String| name_key(old) == name_key(name);
+            if !named_before.contains(&name) && named_before.iter().any(respelled) {
+                sqlx::query("UPDATE artists SET name = ? WHERE name_key = ?")
+                    .bind(name.trim())
+                    .bind(name_key(name))
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(db_err)?;
+            }
+        }
+
+        let album_id = albums::album_for_edited_track(&mut tx, track_id, &track, &names).await?;
+        sqlx::query("UPDATE tracks SET title = ?, artist_credit = ?, album_id = ? WHERE id = ?")
+            .bind(title)
+            .bind(credit)
+            .bind(album_id)
+            .bind(track_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        sqlx::query("DELETE FROM track_artists WHERE track_id = ? AND role = 'performer'")
+            .bind(track_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        link_artists(&mut tx, track_id, &names).await?;
+
+        for id in [before.album_id, album_id].into_iter().flatten() {
+            albums::update_guessed_artists(&mut tx, id).await?;
+        }
+        remove_unused(&mut tx).await?;
+        let after = track_fields(&mut tx, track_id).await?;
+        tx.commit().await.map_err(db_err)?;
+        Ok((before, after))
     }
 
     // returns true when the deleted track was the queue's current song
@@ -552,6 +669,42 @@ pub async fn set_playlist_pinned(
 #[tauri::command]
 pub async fn remove_track(state: tauri::State<'_, Database>, track_id: i64) -> Result<bool, String> {
     state.remove_track(track_id).await
+}
+
+#[tauri::command]
+pub async fn get_track_fields(
+    state: tauri::State<'_, Database>,
+    track_id: i64,
+) -> Result<ExtractedTrack, String> {
+    state.get_track_fields(track_id).await
+}
+
+// saves the changes in the library, then in the file itself
+#[tauri::command]
+pub async fn update_track(
+    state: tauri::State<'_, Database>,
+    track_id: i64,
+    track: ExtractedTrack,
+) -> Result<EditedTrack, String> {
+    let (before, after) = state.update_track(track_id, track).await?;
+    let album_id = after.album_id;
+
+    // blocking file IO, so off the async runtime
+    let written = tokio::task::spawn_blocking(move || update_tags(&before, &after))
+        .await
+        .map_err(|e| e.to_string())?;
+    let file_error = match written {
+        Ok(None) => None, // nothing in it had to change
+        Ok(Some(file_size)) => sqlx::query("UPDATE tracks SET file_size = ? WHERE id = ?")
+            .bind(file_size)
+            .bind(track_id)
+            .execute(&state.db)
+            .await
+            .err()
+            .map(db_err),
+        Err(e) => Some(e),
+    };
+    Ok(EditedTrack { album_id, file_error })
 }
 
 #[tauri::command]

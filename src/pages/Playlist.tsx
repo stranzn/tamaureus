@@ -6,6 +6,7 @@ import { playerStore } from "../store/playerStore";
 import PlaylistHeader from "../components/playlist/PlaylistHeader";
 import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
 import LibraryPicker from "../components/playlist/LibraryPicker";
+import { createSongMenu } from "../components/song-menu";
 
 import { queueStore } from "../store/queueStore";
 import { loadPlaylists, pinnedPlaylists, setPlaylistPinned } from "../store/playlistStore";
@@ -145,6 +146,20 @@ function PlaylistView(props: { id: number }) {
       console.error("Failed to load playlist:", err);
     } finally {
       setIsLoading(false);
+    }
+  });
+
+  // ── Right-click menu ──────────────────────────────────────────
+  const { openMenu, SongMenu } = createSongMenu(async () => {
+    try {
+      const [libraryData, tracks] = await Promise.all([
+        invoke<any[]>("get_tracks_with_names"),
+        invoke<any[]>("get_playlist_tracks", { playlistId: props.id }),
+      ]);
+      setLibraryTracks(libraryData);
+      setPlaylistTracks(tracks);
+    } catch (err) {
+      console.error("Failed to reload the playlist:", err);
     }
   });
 
@@ -390,6 +405,7 @@ function PlaylistView(props: { id: number }) {
               currentPath={currentPath()}
               isPlaying={isPlaying()}
               onPlay={handlePlay}
+              onContextMenu={openMenu}
             />
           }
         >
@@ -415,6 +431,7 @@ function PlaylistView(props: { id: number }) {
             />
           </div>
         </Show>
+        <SongMenu />
       </main>
     </Show>
   );

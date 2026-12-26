@@ -1,4 +1,4 @@
-import { createEffect, For, onCleanup, Show, type Component } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { Trash } from "./icons";
 
@@ -19,8 +19,22 @@ interface ContextMenuProps {
   onDelete?: () => void; // no delete action without it
 }
 
+const MARGIN = 8; // to the edges of the window
+
 export default function ContextMenu(props: ContextMenuProps) {
   let menu: HTMLDivElement | undefined;
+
+  // where the mouse is, or as close to it as fits in the window
+  const [position, setPosition] = createSignal({ x: 0, y: 0 });
+  createEffect(() => {
+    if (!props.show || !menu) return;
+    const fit = (at: number, size: number, available: number) =>
+      Math.max(MARGIN, Math.min(at, available - size - MARGIN));
+    setPosition({
+      x: fit(props.x, menu.offsetWidth, window.innerWidth),
+      y: fit(props.y, menu.offsetHeight, window.innerHeight),
+    });
+  });
 
   // clicking or right-clicking anywhere else closes it, so only one menu is ever open.
   // Capturing, so it closes before that right-click opens the next one
@@ -43,8 +57,8 @@ export default function ContextMenu(props: ContextMenuProps) {
         ref={menu}
         class="fixed z-50 min-w-[160px] bg-panel border border-line rounded-lg shadow-2xl py-1 flex flex-col"
         style={{
-          top: `${props.y}px`,
-          left: `${props.x}px`,
+          top: `${position().y}px`,
+          left: `${position().x}px`,
           "max-width": "200px"
         }}
         onClick={(e) => e.stopPropagation()}

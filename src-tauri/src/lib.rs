@@ -127,6 +127,8 @@ pub fn run() {
             // track functions
             db::get_tracks_with_names,
             db::get_track_details,
+            db::get_track_fields,
+            db::update_track,
             db::add_track,
             db::remove_track,
             waveform::get_waveform,

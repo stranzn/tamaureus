@@ -12,6 +12,7 @@ interface Props {
   dragIndex?: number | null;
   dragOverIndex?: number | null;
   onPlay?: (track: any) => void;
+  onContextMenu?: (e: MouseEvent, track: any) => void;
   onRemove?: (filePath: string) => void;
   onDragStart?: (index: number) => void;
   onDragOver?: (e: DragEvent, index: number) => void;
@@ -62,6 +63,7 @@ export default function PlaylistTrackList(props: Props) {
                   }}
                   onDragEnd={() => props.onDragEnd?.()}
                   onclick={() => !props.isEditing && props.onPlay?.(track)}
+                  onContextMenu={(e) => props.onContextMenu?.(e, track)}
                   role={props.isEditing ? undefined : "button"}
                   tabIndex={props.isEditing ? undefined : 0}
                   onKeyDown={(e) => !props.isEditing && onActivate(e, () => props.onPlay?.(track))}

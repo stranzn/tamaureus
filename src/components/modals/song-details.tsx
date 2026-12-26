@@ -7,7 +7,7 @@ import { albums } from "../../store/libraryStore";
 import { cleanCredit, splitCredit } from "../../utils/artists";
 import type { Album, AlbumMatch, ArtistCredit } from "../../types/library";
 
-// what can be changed about a song before it's added to the library
+// what can be changed about a song
 export interface SongFields {
   title: string;
   artist: string; // as written, ex. "A feat. B"
@@ -24,12 +24,15 @@ interface Options {
   active: () => boolean; // whether the fields are shown
   // choose the first of the suggested albums, instead of leaving the choice open
   preselectAlbum?: boolean;
+  // for a song that's in the library already
+  trackId?: number;
+  currentAlbumId?: number | null;
   // what the user changed, not what was loaded
   onEdit?: (changed: Partial<SongFields>) => void;
 }
 
-// The title, artists and album of a song that's being added, and which album in the library
-// they lead to. For the add-song window and the edit panel of downloads
+// The title, artists and album of a song that's being added or edited, and which album in the
+// library they lead to. For the windows that do that and the edit panel of downloads
 export function createSongDetails(options: Options) {
   const [title, setTitle] = createSignal("");
   const [artists, setArtists] = createSignal<ArtistCredit[]>([]);
@@ -177,6 +180,7 @@ export function createSongDetails(options: Options) {
         artists: artists().map((a) => a.name),
         albumArtist: albumArtist() || null,
         albumArtists: albumArtists(),
+        trackId: options.trackId ?? null,
       });
       if (id !== lookup) return; // the fields changed in the meantime
       const before = suggestedIds();
@@ -185,7 +189,8 @@ export function createSongDetails(options: Options) {
 
       const suggested = match.status === "suggested" ? match.albums : [];
       if (suggested.length > 0) {
-        const keep = choiceLoaded || suggested.some((a) => a.id === joinAlbumId());
+        const keep =
+          suggested.some((a) => a.id === joinAlbumId()) || (choiceLoaded && joinAlbumId() === null);
         choiceLoaded = false;
         if (keep) return;
       }
@@ -223,6 +228,7 @@ export function createSongDetails(options: Options) {
     albumArtist,
     albumMatch,
     joinAlbumId,
+    currentAlbumId: options.currentAlbumId,
     load,
     values,
     changeTitle,
@@ -325,7 +331,7 @@ function AlbumMatchInfo(props: { details: SongDetails }) {
           >
             {(match) => (
               <>
-                Goes into "{match().title}" by {match().artist_name || "an unknown artist"} (
+                {match().id === details.currentAlbumId ? "On" : "Goes into"} "{match().title}" by {match().artist_name || "an unknown artist"} (
                 {songCount(match().track_count)}).{" "}
               </>
             )}

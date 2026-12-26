@@ -1,17 +1,9 @@
-import { Portal } from "solid-js/web";
-import {
-  Component,
-  createSignal,
-  Show,
-  onCleanup,
-  createEffect,
-} from "solid-js";
+import { createEffect, createSignal, Show, type Component } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { loadSongs } from "../../store/libraryStore";
-import ArtBackdrop from "../art-backdrop";
-import { MusicNote } from "../icons";
 import { imageUrl } from "../../utils/image";
 import { createSongDetails, SongFieldsForm } from "./song-details";
+import SongWindow, { cancelButton, saveButton } from "./song-window";
 
 interface ModalProps {
   filePath: string;
@@ -44,19 +36,6 @@ export function musicUpload() {
 
   const closeModal = () => {
     setOpen(false);
-  };
-
-  const formatDuration = (duration: number) => {
-    // duration in milliseconds
-    const minutes = Math.floor(duration / 60000);
-    const seconds = Math.floor((duration % 60000) / 1000);
-    return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
-  };
-
-  const formatFileSize = (bytes: number) => {
-    if (!bytes || bytes <= 0) return "unknown";
-    const mb = bytes / (1024 * 1024);
-    return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
   };
 
   const Modal: Component<ModalProps> = (props) => {
@@ -212,105 +191,34 @@ export function musicUpload() {
       }
     };
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && open()) handleDismiss();
-    };
-
-    document.addEventListener("keydown", onKeyDown);
-    onCleanup(() => document.removeEventListener("keydown", onKeyDown));
-
     return (
-      <Portal>
-        <Show when={open()}>
-          <div
-            onClick={handleDismiss}
-            class="window-corners fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md transition-opacity"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Add song"
-              class="w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl
-                bg-canvas text-ink shadow-2xl border border-line
-                md:grid md:grid-cols-[280px_minmax(0,1fr)]
-                transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none
-                starting:opacity-0 starting:translate-y-2"
-            >
-              <div class="flex flex-col gap-6 bg-panel p-6 md:border-r md:border-line relative overflow-hidden">
-                <ArtBackdrop src={cover()} class="inset-0" />
-
-                <div class="relative aspect-square w-full overflow-hidden rounded-lg bg-art shadow-cover">
-                  <Show
-                    when={cover()}
-                    fallback={
-                      <div class="flex h-full items-center justify-center text-ink-muted">
-                        <MusicNote size={32} />
-                      </div>
-                    }
-                  >
-                    {(src) => <img src={src()} alt="" class="h-full w-full object-cover" />}
-                  </Show>
-                </div>
-
-                <div class="relative space-y-2 text-xs font-medium text-ink/80">
-                  <div class="flex justify-between border-b border-ink/15 pb-2">
-                    <span>Size</span>
-                    <span class="text-ink">
-                      {formatFileSize(props.fileSize) || "unknown"}
-                    </span>
-                  </div>
-                  <div class="flex justify-between border-b border-ink/15 pb-2">
-                    <span>Length</span>
-                    <span class="text-ink">
-                      {formatDuration(props.durationMs) || "-:--"}
-                    </span>
-                  </div>
-                  <div class="flex justify-between">
-                    <span>Format</span>
-                    <span class="text-ink">
-                      {props.fileFormat.toUpperCase() || "unknown"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex flex-col justify-between p-6 md:p-8 relative">
-                <div class="space-y-5">
-                  <h2 class="text-xl font-semibold text-ink mb-6">
-                    Add song
-                  </h2>
-
-                  <SongFieldsForm details={details} />
-                </div>
-
-                <Show when={saveError()}>
-                  <p class="mt-6 text-sm text-danger break-words">{saveError()}</p>
-                </Show>
-
-                <div class="mt-10 flex justify-end gap-3">
-                  <button
-                    onClick={handleCancel}
-                    disabled={saving()}
-                    class="rounded-lg px-5 h-10 text-sm font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40"
-                  >
-                    {isDownload() ? "Discard" : "Cancel"}
-                  </button>
-
-                  <button
-                    onClick={saveTrack}
-                    disabled={saving()}
-                    class="rounded-lg px-5 h-10 text-sm font-semibold bg-accent text-on-accent
-                      transition-colors hover:bg-accent-hover disabled:opacity-40"
-                  >
-                    {saving() ? "Adding…" : "Add to library"}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Show>
-      </Portal>
+      <Show when={open()}>
+        <SongWindow
+          title="Add song"
+          cover={cover()}
+          fileSize={props.fileSize}
+          durationMs={props.durationMs}
+          fileFormat={props.fileFormat}
+          onDismiss={handleDismiss}
+          message={
+            <Show when={saveError()}>
+              <p class="mt-6 text-sm text-danger break-words">{saveError()}</p>
+            </Show>
+          }
+          buttons={
+            <>
+              <button onClick={handleCancel} disabled={saving()} class={cancelButton}>
+                {isDownload() ? "Discard" : "Cancel"}
+              </button>
+              <button onClick={saveTrack} disabled={saving()} class={saveButton}>
+                {saving() ? "Adding…" : "Add to library"}
+              </button>
+            </>
+          }
+        >
+          <SongFieldsForm details={details} />
+        </SongWindow>
+      </Show>
     );
   };
 

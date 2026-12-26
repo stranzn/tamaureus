@@ -85,7 +85,15 @@ pub struct TrackDetails {
     pub year: Option<i64>,
 }
 
-// a song that isn't in the library yet
+// after editing a song that's in the library
+#[derive(Debug, Serialize)]
+pub struct EditedTrack {
+    pub album_id: Option<i64>, // may have moved to another album
+    // why the file still has the old tags; the library has the new ones either way
+    pub file_error: Option<String>,
+}
+
+// a song that isn't in the library yet, or the changes to one that is
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ExtractedTrack {

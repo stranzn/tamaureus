@@ -2,6 +2,7 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { invoke } from "@tauri-apps/api/core";
 import { open, ask } from "@tauri-apps/plugin-dialog";
+import { editSong } from "../store/songEditStore";
 import { musicUpload } from "../components/modals/music_upload";
 import { playerStore } from "../store/playerStore";
 import type { Track, Playlist, Album } from "../types/library";
@@ -218,6 +219,11 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
     if (track) queueStore.addToQueue([track.id]);
   };
 
+  const editTrack = () => {
+    const track = contextMenu().track;
+    if (track) editSong(track.id);
+  };
+
   return {
     // State
     tracks,
@@ -241,6 +247,7 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
     handleTrackClick,
     playTrackNext,
     addTrackToQueue,
+    editTrack,
     selectAudioFiles,
     createPlaylist,
     // Upload modal
