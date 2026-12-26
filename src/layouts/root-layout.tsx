@@ -5,6 +5,7 @@ import Player from "../components/player";
 import QueueSidebar from "../components/QueueSidebar";
 import SearchBar from "../components/search-bar";
 import TitleBar from "../components/title-bar";
+import EditSongWindow from "../components/modals/edit-song";
 import { mountTheme } from "../components/theme-toggle";
 import { sidePanel } from "../store/sidePanelStore";
 import { playerStore } from "../store/playerStore";
@@ -60,6 +61,7 @@ const RootLayout: ParentComponent = (props) => {
                 <div>
                     <Player />
                 </div>
+                <EditSongWindow />
             </Show>
 
         </div>

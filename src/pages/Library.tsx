@@ -5,6 +5,7 @@ import {
   ListBullets,
   Queue,
   ListPlus,
+  PencilSimple,
 } from "../components/icons";
 import ContextMenu from "../components/context-menu";
 import PlaylistGrid from "../components/library/PlaylistGrid";
@@ -32,7 +33,7 @@ export default function Library() {
     playlistContextMenu, setPlaylistContextMenu,
     handleContextMenu, handlePlaylistContextMenu,
     handleDelete, handleDeletePlaylist, playlistActions,
-    handleTrackClick, playTrackNext, addTrackToQueue, selectAudioFiles, createPlaylist,
+    handleTrackClick, playTrackNext, addTrackToQueue, editTrack, selectAudioFiles, createPlaylist,
     Modal, currentUploadPath, meta,
     navigate,
   } = useLibrary();
@@ -179,6 +180,7 @@ export default function Library() {
         actions={[
           { label: "Play next", icon: Queue, onClick: playTrackNext },
           { label: "Add to queue", icon: ListPlus, onClick: addTrackToQueue },
+          { label: "Edit metadata", icon: PencilSimple, onClick: editTrack },
         ]}
         onClose={() => setContextMenu({ ...contextMenu(), show: false })}
         onDelete={handleDelete}

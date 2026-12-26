@@ -148,6 +148,21 @@ pub(super) async fn known_artists(conn: &mut SqliteConnection) -> Result<HashSet
     Ok(keys.into_iter().collect())
 }
 
+// main artist first
+pub(super) async fn artists_of_track(
+    conn: &mut SqliteConnection,
+    track_id: i64,
+) -> Result<Vec<String>, String> {
+    sqlx::query_scalar(
+        "SELECT ar.name FROM track_artists ta JOIN artists ar ON ar.id = ta.artist_id
+         WHERE ta.track_id = ? AND ta.role = 'performer' ORDER BY ta.position",
+    )
+    .bind(track_id)
+    .fetch_all(conn)
+    .await
+    .map_err(db_err)
+}
+
 pub(super) async fn find_or_create_artist(
     conn: &mut SqliteConnection,
     name: &str,

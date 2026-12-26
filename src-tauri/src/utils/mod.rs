@@ -4,6 +4,7 @@ use tauri::AppHandle;
 use crate::user_config::read_settings;
 
 pub mod tag_reader;
+pub mod tag_writer;
 pub mod ytdlp_controller;
 pub mod download_track;
 pub mod playlist_listing;

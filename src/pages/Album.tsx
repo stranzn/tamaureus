@@ -5,6 +5,7 @@ import { ArrowLeft, PauseFill, PlayFill, Shuffle } from "../components/icons";
 import AlbumCover from "../components/album/AlbumCover";
 import ArtBackdrop from "../components/art-backdrop";
 import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
+import { createSongMenu } from "../components/song-menu";
 import { playerStore } from "../store/playerStore";
 import { queueStore } from "../store/queueStore";
 import type { Album as AlbumInfo } from "../types/library";
@@ -16,7 +17,7 @@ export default function Album() {
   const navigate = useNavigate();
   const { currentPath, isPlaying, togglePlay } = playerStore;
 
-  const [data] = createResource(
+  const [data, { refetch }] = createResource(
     () => Number(params.id),
     async (id) => {
       try {
@@ -33,6 +34,15 @@ export default function Album() {
   );
 
   const tracks = () => data()?.tracks ?? [];
+
+  const { openMenu, SongMenu } = createSongMenu((edited) => {
+    // the last song left for another album, so there's nothing here anymore: go along
+    if (tracks().length === 1 && edited.album_id !== Number(params.id)) {
+      navigate(edited.album_id === null ? "/" : `/album/${edited.album_id}`, { replace: true });
+    } else {
+      refetch();
+    }
+  });
 
   const coverSrc = () => {
     const album = data()?.album;
@@ -153,8 +163,10 @@ export default function Album() {
           currentPath={currentPath()}
           isPlaying={isPlaying()}
           onPlay={handleTrackClick}
+          onContextMenu={openMenu}
         />
       </Show>
+      <SongMenu />
     </main>
   );
 }

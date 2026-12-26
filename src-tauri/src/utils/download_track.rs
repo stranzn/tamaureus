@@ -8,10 +8,8 @@
 //      ...or discard_pending_download if the user backs out.
 
 use base64::{engine::general_purpose, Engine as _};
-use lofty::config::WriteOptions;
-use lofty::prelude::{AudioFile, TagExt, TaggedFileExt};
+use lofty::prelude::{AudioFile, TaggedFileExt};
 use lofty::probe::Probe;
-use lofty::tag::{ItemKey, ItemValue, Tag, TagItem, TagType};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -25,6 +23,7 @@ use tokio::sync::oneshot;
 use crate::models::{AppState, ExtractedTrack};
 use crate::user_config::read_settings;
 use crate::utils::tag_reader::DEFAULT_COVER;
+use crate::utils::tag_writer::write_tags;
 use crate::utils::ytdlp_controller::{hidden_command, resolve_tool, Tool};
 
 // markers we ask yt-dlp to prefix its machine-readable output lines with
@@ -326,48 +325,6 @@ fn read_file_details(path: &Path) -> (Option<(String, String)>, Option<i64>) {
         });
 
     (picture, duration)
-}
-
-// write the user-confirmed metadata into the file so it survives outside this app
-fn write_tags(path: &Path, track: &ExtractedTrack) -> Result<(), String> {
-    let mut tagged = Probe::open(path)
-        .and_then(|p| p.read())
-        .map_err(|e| e.to_string())?;
-
-    if tagged.primary_tag().is_none() {
-        let tag_type = tagged.primary_tag_type();
-        tagged.insert_tag(Tag::new(tag_type));
-    }
-    let tag = tagged
-        .primary_tag_mut()
-        .ok_or_else(|| "file has no writable tag".to_string())?;
-
-    let is_id3 = tag.tag_type() == TagType::Id3v2;
-    // an empty field removes the tag
-    let mut set = |key: ItemKey, values: &[&str]| {
-        tag.remove_key(&key);
-        let values: Vec<&str> =
-            values.iter().map(|v| v.trim()).filter(|v| !v.is_empty()).collect();
-        if is_id3 {
-            // ID3v2 keeps several values in one frame, separated by NUL
-            if !values.is_empty() {
-                tag.push(TagItem::new(key, ItemValue::Text(values.join("\0"))));
-            }
-        } else {
-            for value in values {
-                tag.push(TagItem::new(key.clone(), ItemValue::Text(value.to_string())));
-            }
-        }
-    };
-    set(ItemKey::TrackTitle, &[&track.title]);
-    set(ItemKey::TrackArtist, &[&track.artist]);
-    set(ItemKey::AlbumTitle, &[&track.album]);
-    set(ItemKey::AlbumArtist, &[track.album_artist.as_deref().unwrap_or_default()]);
-    let artists: Vec<&str> = track.artists.iter().map(String::as_str).collect();
-    set(ItemKey::TrackArtists, &artists);
-
-    tag.save_to_path(path, WriteOptions::default())
-        .map_err(|e| e.to_string())
 }
 
 // ---- yt-dlp invocation ----
@@ -858,6 +815,7 @@ pub async fn cleanup_download_dirs(app: &AppHandle) -> Result<(), String> {
 mod tests {
     use super::*;
     use lofty::prelude::Accessor;
+    use lofty::tag::ItemKey;
 
     fn meta(title: &str, uploader: &str) -> YtdlpMetadata {
         YtdlpMetadata {

@@ -1,5 +1,5 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
-import { Queue, ListPlus } from "../components/icons";
+import { Queue, ListPlus, PencilSimple } from "../components/icons";
 import ContextMenu from "../components/context-menu";
 import PlaylistGrid from "../components/library/PlaylistGrid";
 import AlbumGrid from "../components/library/AlbumGrid";
@@ -19,7 +19,7 @@ export default function Search() {
     playlistContextMenu, setPlaylistContextMenu,
     handleContextMenu, handlePlaylistContextMenu,
     handleDelete, handleDeletePlaylist, playlistActions,
-    handleTrackClick, playTrackNext, addTrackToQueue,
+    handleTrackClick, playTrackNext, addTrackToQueue, editTrack,
     navigate,
   } = useLibrary(foundTracks);
 
@@ -89,6 +89,7 @@ export default function Search() {
         actions={[
           { label: "Play next", icon: Queue, onClick: playTrackNext },
           { label: "Add to queue", icon: ListPlus, onClick: addTrackToQueue },
+          { label: "Edit metadata", icon: PencilSimple, onClick: editTrack },
         ]}
         onClose={() => setContextMenu({ ...contextMenu(), show: false })}
         onDelete={handleDelete}
