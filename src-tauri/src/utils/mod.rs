@@ -22,16 +22,25 @@ pub async fn move_file_to_dir(
         .file_name()
         .ok_or_else(|| "Source path has no filename".to_string())?;
 
-    let dest_path = dest_dir_path.join(filename);
+    let mut dest_path = dest_dir_path.join(filename);
 
-    // return early if paths are the same
-    if src_path == dest_path {
-        return Ok(dest_path.to_string_lossy().into_owned());
+    if dest_path.exists() {
+        // already in the folder, also when the path is only written differently
+        let same_file = match (src_path.canonicalize(), dest_path.canonicalize()) {
+            (Ok(src), Ok(dest)) => src == dest,
+            _ => src_path == dest_path,
+        };
+        if same_file {
+            return Ok(dest_path.to_string_lossy().into_owned());
+        }
+
+        // another file with the same name must never be overwritten
+        let stem = src_path.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = src_path.extension().unwrap_or_default().to_string_lossy();
+        dest_path = download_track::unique_path(dest_dir_path, &stem, &ext);
     }
 
-    tokio::fs::rename(src_path, &dest_path)
-        .await
-        .map_err(|e| format!("Failed to move file: {}", e))?;
+    download_track::move_file(src_path, &dest_path).await?;
 
     Ok(dest_path.to_string_lossy().into_owned())
 }
@@ -121,5 +130,37 @@ mod tests {
         assert_eq!(folder_size(&dir).unwrap(), 1230);
         fs::remove_dir_all(&dir).unwrap();
         assert!(folder_size(&dir).is_err());
+    }
+
+    #[test]
+    fn a_moved_file_never_overwrites_another_one() {
+        let dir = std::env::temp_dir().join(format!("tamaureus-move-file-{}", std::process::id()));
+        let (from, music) = (dir.join("from"), dir.join("music"));
+        fs::create_dir_all(&from).unwrap();
+        fs::create_dir_all(&music).unwrap();
+        let add = |src: &Path| {
+            tauri::async_runtime::block_on(move_file_to_dir(
+                src.to_string_lossy().into_owned(),
+                music.to_string_lossy().into_owned(),
+            ))
+            .unwrap()
+        };
+
+        let src = from.join("intro.mp3");
+        for (content, name) in [("a", "intro.mp3"), ("b", "intro (2).mp3"), ("c", "intro (3).mp3")] {
+            fs::write(&src, content).unwrap();
+            assert_eq!(Path::new(&add(&src)), music.join(name));
+            assert!(!src.exists());
+        }
+        for (content, name) in [("a", "intro.mp3"), ("b", "intro (2).mp3"), ("c", "intro (3).mp3")] {
+            assert_eq!(fs::read_to_string(music.join(name)).unwrap(), content);
+        }
+
+        // a file that's already in the folder stays as it is
+        let same = from.join("../music/intro.mp3");
+        assert_eq!(Path::new(&add(&same)), music.join("intro.mp3"));
+        assert_eq!(fs::read_dir(&music).unwrap().count(), 3);
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

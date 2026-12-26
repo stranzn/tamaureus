@@ -52,7 +52,7 @@ export default function Player() {
         </div>
 
         {/* Right: Width 30% - Aligned End */}
-        <div class="flex justify-end items-center gap-3 w-[30%] min-w-[180px]">
+        <div class="flex justify-end items-center w-[30%] min-w-[180px]">
           <button
             class="p-2 rounded-md hover:bg-raised transition-colors"
             classList={{

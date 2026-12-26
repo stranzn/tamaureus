@@ -12,7 +12,7 @@ export default function DeleteFilesToggle() {
   return (
     <SettingSwitch
       label="Also delete the file when removing a song"
-      description="Removes the song from your computer too, not only from the library. This can't be undone."
+      description="Removes the song from your computer too, not only from the library. This can't be undone"
       checked={deleteFilesOnRemove()}
       onToggle={toggleDeleteFilesOnRemove}
     />

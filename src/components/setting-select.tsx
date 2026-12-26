@@ -15,7 +15,7 @@ export default function SettingSelect(props: Props) {
     <label class="flex items-center justify-between gap-4 py-3 cursor-pointer">
       <span class="flex flex-col gap-0.5">
         <span class="text-sm font-medium text-ink">{props.label}</span>
-        <span class="text-xs text-ink-muted">{props.description}</span>
+        <span class="text-xs text-pretty text-ink-muted">{props.description}</span>
       </span>
 
       {/* keeps the arrow on the select */}
