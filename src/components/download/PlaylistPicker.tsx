@@ -4,6 +4,7 @@ import { CircleNotch, X } from "../icons";
 import SettingSwitch from "../setting-switch";
 import SongCover from "./SongCover";
 import { explainError, iconButton, primaryButton, quietButton, smallButton } from "./shared";
+import { playlists } from "../../store/playlistStore";
 import { ytdlpStore, type Listing } from "../../store/ytdlpStore";
 import { formatDuration } from "../../utils/format";
 
@@ -25,6 +26,12 @@ export default function PlaylistPicker(props: { listing: Listing }) {
   const toDownload = () => picked().filter((e) => !isOwned(e)).length;
   const owned = () => entries().filter(isOwned).length;
   const allPicked = () => picked().length === pickable().length;
+
+  // the songs are added to it if there's one with this name, see find_or_create_playlist
+  const existing = () => {
+    const name = ytdlpStore.playlistNameOf(listing()).toLowerCase();
+    return playlists().find((p) => p.name.toLowerCase() === name);
+  };
 
   let dialog!: HTMLDivElement;
   const close = () => ytdlpStore.closeListing(listing().id);
@@ -120,7 +127,7 @@ export default function PlaylistPicker(props: { listing: Listing }) {
 
                 <div class="mt-5 border-t border-line pt-2">
                   <SettingSwitch
-                    label="Make a playlist"
+                    label="Add to a playlist"
                     checked={listing().createPlaylist}
                     onToggle={() =>
                       ytdlpStore.updateListing(listing().id, {
@@ -141,6 +148,16 @@ export default function PlaylistPicker(props: { listing: Listing }) {
                       }
                       class="w-full h-10 rounded-lg bg-field border border-line-strong px-3 text-sm text-ink focus:border-accent focus:outline-none transition-colors"
                     />
+                    <p class="mt-2 text-xs text-ink-muted" aria-live="polite">
+                      <Show when={existing()} fallback="Makes a new playlist">
+                        {(playlist) => (
+                          <>
+                            You already have this playlist ({songs(playlist().track_count)}). New
+                            songs go at the end.
+                          </>
+                        )}
+                      </Show>
+                    </p>
                   </Show>
                 </div>
               </div>
@@ -235,7 +252,9 @@ export default function PlaylistPicker(props: { listing: Listing }) {
                   >
                     {toDownload() > 0 || picked().length === 0
                       ? `Download ${songs(toDownload())}`
-                      : "Create playlist"}
+                      : existing()
+                        ? "Add to playlist"
+                        : "Create playlist"}
                   </button>
                 </div>
               </div>

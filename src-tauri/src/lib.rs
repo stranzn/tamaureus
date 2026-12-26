@@ -137,7 +137,7 @@ pub fn run() {
             db::get_playlists_with_previews,
             db::get_playlist_tracks,
             db::save_playlist,
-            db::create_playlist,
+            db::find_or_create_playlist,
             db::add_to_playlist,
             db::update_playlist,
             db::delete_playlist,

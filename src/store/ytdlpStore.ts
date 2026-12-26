@@ -139,8 +139,9 @@ export interface Batch {
   thumbnail: string | null;
   adding: boolean; // "Add all" was pressed: songs that finish later are added right away
   blocked: boolean; // the site refuses more downloads for now, so the rest waits
-  playlistName: string | null; // the playlist to create, null = only the songs
-  playlistId: number | null; // once it's created
+  playlistName: string | null; // the playlist they go in, null = only the library
+  playlistId: number | null; // once the first song is added
+  playlistStart: number; // after the songs that were in it already
   owned: { trackId: number; position: number }[]; // already in the library, only for the playlist
 }
 
@@ -385,6 +386,8 @@ function pickAll(listingId: string, picked: boolean): void {
   );
 }
 
+const playlistNameOf = (listing: Listing) => listing.playlistName.trim() || listing.title;
+
 async function downloadListing(listingId: string): Promise<void> {
   const listing = state.listings.find((l) => l.id === listingId);
   if (!listing) return;
@@ -405,12 +408,13 @@ async function downloadListing(listingId: string): Promise<void> {
     }));
   const batch: Batch = {
     id: batchId,
-    title: (listing.createPlaylist && listing.playlistName.trim()) || listing.title,
+    title: listing.createPlaylist ? playlistNameOf(listing) : listing.title,
     thumbnail: listing.thumbnail,
     adding: false,
     blocked: false,
-    playlistName: listing.createPlaylist ? listing.playlistName : null,
+    playlistName: listing.createPlaylist ? playlistNameOf(listing) : null,
     playlistId: null,
+    playlistStart: 0,
     owned: picked.flatMap(({ entry, position }) =>
       entry.track_id !== null ? [{ trackId: entry.track_id, position }] : [],
     ),
@@ -451,18 +455,25 @@ function refreshLibrary(): void {
   }, 1500);
 }
 
-// creates the playlist with the first song that's added, so none is left behind when all are
-// discarded
+// Creates the playlist with the first song that's added, so none is left behind when all are
+// discarded. The songs go after the ones in it if there's one with this name already
 async function ensurePlaylist(batchId: string): Promise<number | null> {
   const batch = findBatch(batchId);
   if (!batch || batch.playlistName === null) return null;
   if (batch.playlistId !== null) return batch.playlistId;
 
-  const playlistId = await invoke<number>("create_playlist", { name: batch.playlistName });
-  updateBatch(batchId, { playlistId });
+  const { id: playlistId, next_position: playlistStart } = await invoke<{
+    id: number;
+    next_position: number;
+  }>("find_or_create_playlist", { name: batch.playlistName });
+  updateBatch(batchId, { playlistId, playlistStart });
   for (const { trackId, position } of batch.owned) {
     // it may have been removed from the library in the meantime
-    await invoke("add_to_playlist", { playlistId, trackId, position }).catch(console.error);
+    await invoke("add_to_playlist", {
+      playlistId,
+      trackId,
+      position: playlistStart + position,
+    }).catch(console.error);
   }
   return playlistId;
 }
@@ -471,7 +482,8 @@ async function putInPlaylist(job: DownloadJob, trackId: number): Promise<void> {
   if (!job.batchId) return;
   const playlistId = await ensurePlaylist(job.batchId);
   if (playlistId === null) return;
-  await invoke("add_to_playlist", { playlistId, trackId, position: job.position });
+  const position = findBatch(job.batchId)!.playlistStart + job.position;
+  await invoke("add_to_playlist", { playlistId, trackId, position });
 }
 
 // ---- the songs of a playlist, before they're added ----
@@ -869,6 +881,7 @@ export const ytdlpStore = {
   closeListing,
   pickEntry,
   pickAll,
+  playlistNameOf,
   downloadListing,
   jobsOf,
   isBatchFinished,

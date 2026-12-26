@@ -130,6 +130,13 @@ pub struct Playlist {
     pub updated_at: i64,
 }
 
+// where more songs can be added to a playlist
+#[derive(Debug, Serialize, FromRow)]
+pub struct PlaylistEnd {
+    pub id: i64,
+    pub next_position: i64,
+}
+
 #[derive(Debug, Serialize, Deserialize, FromRow)]
 pub struct PlaylistPreview {
     pub id: i64,

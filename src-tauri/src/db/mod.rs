@@ -7,8 +7,8 @@ use sqlx::SqliteConnection;
 
 use crate::{
     models::{
-        AppState as Database, EditedTrack, ExtractedTrack, Playlist, PlaylistPreview, Track,
-        TrackDetails,
+        AppState as Database, EditedTrack, ExtractedTrack, Playlist, PlaylistEnd, PlaylistPreview,
+        Track, TrackDetails,
     },
     utils::{tag_reader::read_text_tags, tag_writer::update_tags},
 };
@@ -413,35 +413,26 @@ impl Database {
         Ok(playlist_id)
     }
 
-    // A new, empty playlist. A name that's taken gets a number: "Mix (2)"
-    pub async fn create_playlist(&self, name: &str) -> Result<i64, String> {
+    // The playlist with this name, or a new one: downloading a playlist again, for its new
+    // songs, continues the one from the first time
+    pub async fn find_or_create_playlist(&self, name: &str) -> Result<PlaylistEnd, String> {
         let name = match name.trim() {
             "" => "New Playlist",
             name => name,
         };
-        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
-        let mut free = name.to_string();
-        for n in 2.. {
-            let taken: bool = sqlx::query_scalar(
-                "SELECT EXISTS (SELECT 1 FROM playlists
-                 WHERE is_system = 0 AND name = ? COLLATE NOCASE)",
-            )
-            .bind(&free)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(db_err)?;
-            if !taken {
-                break;
-            }
-            free = format!("{name} ({n})");
-        }
-        let id = sqlx::query_scalar("INSERT INTO playlists (name) VALUES (?) RETURNING id")
-            .bind(&free)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(db_err)?;
-        tx.commit().await.map_err(db_err)?;
-        Ok(id)
+        // names of the user's playlists are unique, see idx_playlists_name_unique_user
+        sqlx::query_as(
+            "INSERT INTO playlists (name) VALUES (?)
+             ON CONFLICT (name COLLATE NOCASE) WHERE is_system = 0 DO UPDATE SET name = name
+             RETURNING id, (
+                 SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks
+                 WHERE playlist_id = playlists.id
+             ) AS next_position",
+        )
+        .bind(name)
+        .fetch_one(&self.db)
+        .await
+        .map_err(db_err)
     }
 
     // Adds one song at a position, or at the end if that's taken because the playlist was
@@ -639,11 +630,11 @@ pub async fn delete_playlist(state: tauri::State<'_, Database>, id: i64) -> Resu
 }
 
 #[tauri::command]
-pub async fn create_playlist(
+pub async fn find_or_create_playlist(
     state: tauri::State<'_, Database>,
     name: String,
-) -> Result<i64, String> {
-    state.create_playlist(&name).await
+) -> Result<PlaylistEnd, String> {
+    state.find_or_create_playlist(&name).await
 }
 
 #[tauri::command]
@@ -905,7 +896,7 @@ mod tests {
         for title in ["1", "2", "3", "4"] {
             ids.push(lib.add_track(song(title, "A")).await.unwrap());
         }
-        let playlist = lib.create_playlist("Mix").await.unwrap();
+        let playlist = lib.find_or_create_playlist("Mix").await.unwrap().id;
         for (track, position) in [(2, 5), (0, 0), (1, 3), (0, 9)] {
             lib.add_to_playlist(playlist, ids[track], position).await.unwrap();
         }
@@ -920,14 +911,32 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_taken_playlist_name_gets_a_number() {
+    async fn a_playlist_with_the_same_name_is_continued() {
         let lib = test_library().await;
-        let mut names = Vec::new();
-        for name in ["Mix", "mix", " Mix ", ""] {
-            let id = lib.create_playlist(name).await.unwrap();
-            names.push(lib.get_playlist(id).await.unwrap().name);
+        let mut ids = Vec::new();
+        for title in ["1", "2", "3", "4"] {
+            ids.push(lib.add_track(song(title, "A")).await.unwrap());
         }
-        assert_eq!(names, ["Mix", "mix (2)", "Mix (3)", "New Playlist"]);
+        let first = lib.find_or_create_playlist("Mix").await.unwrap();
+        assert_eq!(first.next_position, 0);
+        lib.add_to_playlist(first.id, ids[0], 0).await.unwrap();
+        lib.add_to_playlist(first.id, ids[1], 1).await.unwrap();
+
+        // later: a new song at the start of the downloaded playlist, and one at the end
+        let again = lib.find_or_create_playlist(" mix ").await.unwrap();
+        assert_eq!((again.id, again.next_position), (first.id, 2));
+        for (track, position) in [(3, 3), (2, 0), (0, 1), (1, 2)] {
+            let position = again.next_position + position;
+            lib.add_to_playlist(again.id, ids[track], position).await.unwrap();
+        }
+        let songs = lib.get_playlist_tracks(first.id).await.unwrap();
+        let titles: Vec<&str> = songs.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["1", "2", "3", "4"], "what was there stays in its place");
+        assert_eq!(lib.get_playlist(first.id).await.unwrap().name, "Mix");
+
+        assert_ne!(lib.find_or_create_playlist("Other").await.unwrap().id, first.id);
+        let unnamed = lib.find_or_create_playlist("").await.unwrap().id;
+        assert_eq!(lib.get_playlist(unnamed).await.unwrap().name, "New Playlist");
     }
 
     #[tokio::test]
