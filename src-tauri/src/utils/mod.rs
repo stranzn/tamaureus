@@ -6,6 +6,7 @@ use crate::user_config::read_settings;
 pub mod tag_reader;
 pub mod ytdlp_controller;
 pub mod download_track;
+pub mod playlist_listing;
 
 #[allow(dead_code)]
 #[tauri::command]

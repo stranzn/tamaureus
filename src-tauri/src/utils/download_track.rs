@@ -54,25 +54,25 @@ impl Drop for JobGuard<'_> {
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
-struct YtdlpMetadata {
-    title: Option<String>,
+pub(super) struct YtdlpMetadata {
+    pub(super) title: Option<String>,
     // set for music sources (YouTube Music, Bandcamp, SoundCloud, ...)
-    track: Option<String>,
-    artist: Option<String>,
-    creator: Option<String>,
+    pub(super) track: Option<String>,
+    pub(super) artist: Option<String>,
+    pub(super) creator: Option<String>,
     // the same as separate names
-    artists: Option<Vec<String>>,
-    creators: Option<Vec<String>>,
-    uploader: Option<String>,
-    channel: Option<String>,
-    album: Option<String>,
-    album_artist: Option<String>,
-    album_artists: Option<Vec<String>>,
+    pub(super) artists: Option<Vec<String>>,
+    pub(super) creators: Option<Vec<String>>,
+    pub(super) uploader: Option<String>,
+    pub(super) channel: Option<String>,
+    pub(super) album: Option<String>,
+    pub(super) album_artist: Option<String>,
+    pub(super) album_artists: Option<Vec<String>>,
     // untyped so an odd value can't make the rest of the metadata unreadable
-    track_number: serde_json::Value,
-    disc_number: serde_json::Value,
-    duration: Option<f64>, // seconds, may be fractional
-    filepath: Option<String>,
+    pub(super) track_number: serde_json::Value,
+    pub(super) disc_number: serde_json::Value,
+    pub(super) duration: Option<f64>, // seconds, may be fractional
+    pub(super) filepath: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -203,7 +203,7 @@ fn non_empty(s: &Option<String>) -> Option<String> {
 }
 
 // returns (title, artist, album); artist and album are empty when unknown
-fn derive_track_info(meta: &YtdlpMetadata) -> (String, String, String) {
+pub(super) fn derive_track_info(meta: &YtdlpMetadata) -> (String, String, String) {
     let explicit_artist = non_empty(&meta.artist).or_else(|| non_empty(&meta.creator));
     let channel = non_empty(&meta.uploader)
         .or_else(|| non_empty(&meta.channel))
@@ -383,7 +383,7 @@ fn validate_job_id(job_id: &str) -> Result<(), String> {
     }
 }
 
-fn validate_url(url: &str) -> Result<String, String> {
+pub(super) fn validate_url(url: &str) -> Result<String, String> {
     let url = url.trim();
     let lower = url.to_ascii_lowercase();
     if lower.starts_with("https://") || lower.starts_with("http://") {
@@ -405,7 +405,7 @@ fn parse_progress(line: &str) -> Option<f64> {
 }
 
 // yt-dlp prints a lot; keep only what's useful for an error message
-fn summarize_error(stderr_tail: &VecDeque<String>) -> String {
+pub(super) fn summarize_error(stderr_tail: &VecDeque<String>) -> String {
     let errors: Vec<&str> = stderr_tail
         .iter()
         .map(String::as_str)

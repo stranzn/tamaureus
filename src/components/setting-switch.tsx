@@ -1,6 +1,8 @@
+import { Show } from "solid-js";
+
 interface Props {
   label: string;
-  description: string;
+  description?: string;
   checked: boolean;
   onToggle: () => void;
 }
@@ -12,7 +14,9 @@ export default function SettingSwitch(props: Props) {
     <label class="group flex items-center justify-between gap-4 py-3 cursor-pointer">
       <span class="flex flex-col gap-0.5">
         <span class="text-sm font-medium text-ink">{props.label}</span>
-        <span class="text-xs text-ink-muted">{props.description}</span>
+        <Show when={props.description}>
+          <span class="text-xs text-ink-muted">{props.description}</span>
+        </Show>
       </span>
 
       <button

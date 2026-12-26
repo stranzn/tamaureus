@@ -1,6 +1,15 @@
+import { createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask } from "@tauri-apps/plugin-dialog";
+import { setDownloadsWaiting } from "./downloadStatus";
+import { loadSongs } from "./libraryStore";
+import { loadPlaylists } from "./playlistStore";
+import { cleanCredit, splitCredit } from "../utils/artists";
+import type { AlbumMatch } from "../types/library";
+import type { SongFields } from "../components/modals/song-details";
 
 // ---- types mirrored from the Rust side ----
 
@@ -59,12 +68,24 @@ export interface ExtractedTrack {
   thumbnail_mime: string | null;
 }
 
+// mirrors the Rust PlaylistEntry struct
+interface PlaylistEntry {
+  url: string;
+  title: string;
+  artist: string;
+  duration_ms: number | null;
+  available: boolean; // false = private or deleted
+  track_id: number | null; // the song in the library, if it was downloaded before
+  thumbnail: string | null; // a link
+}
+
 // ---- store ----
 
 export type JobStatus =
   | "queued"
   | "downloading"
   | "ready" // downloaded, waiting for the user to review metadata
+  | "adding" // being added to the library without a review
   | "done"
   | "duplicate"
   | "discarded"
@@ -79,6 +100,48 @@ export interface DownloadJob {
   percent: number | null;
   track: ExtractedTrack | null;
   error: string | null;
+  playlistUrl: string | null; // the playlist the link was opened from, to offer all of it
+  // only for a song of a playlist
+  batchId: string | null;
+  position: number; // in the playlist
+  // from the playlist, until the song's own details are known
+  title: string | null;
+  artist: string;
+  thumbnail: string | null;
+  edits: Partial<SongFields> | null; // what the user changed
+  issue: Issue | null; // why it can't be added without the user
+}
+
+export type Issue =
+  | "title" // it has none
+  | "album" // there's one with the same title by somebody else: is it the same?
+  | "failed"; // adding it didn't work, see error
+
+// a playlist whose songs are being picked
+export interface Listing {
+  id: string;
+  url: string;
+  status: "loading" | "ready" | "error";
+  error: string | null;
+  title: string;
+  thumbnail: string | null;
+  truncated: boolean;
+  entries: (PlaylistEntry & { picked: boolean })[];
+  createPlaylist: boolean;
+  playlistName: string;
+}
+
+// the songs that were picked from a playlist. Downloaded ones wait, so they can be edited,
+// until the user adds them
+export interface Batch {
+  id: string;
+  title: string;
+  thumbnail: string | null;
+  adding: boolean; // "Add all" was pressed: songs that finish later are added right away
+  blocked: boolean; // the site refuses more downloads for now, so the rest waits
+  playlistName: string | null; // the playlist to create, null = only the songs
+  playlistId: number | null; // once it's created
+  owned: { trackId: number; position: number }[]; // already in the library, only for the playlist
 }
 
 interface DownloaderState {
@@ -88,6 +151,10 @@ interface DownloaderState {
   installError: string | null;
   ytdlpUpdate: UpdateStatus | null;
   jobs: DownloadJob[];
+  listings: Listing[];
+  batches: Batch[];
+  reviewingId: string | null; // the job that's open in the add-song window
+  editingId: string | null; // the song of a playlist that's open in the edit panel
 }
 
 const MAX_PARALLEL_DOWNLOADS = 3;
@@ -99,12 +166,23 @@ const [state, setState] = createStore<DownloaderState>({
   installError: null,
   ytdlpUpdate: null,
   jobs: [],
+  listings: [],
+  batches: [],
+  reviewingId: null,
+  editingId: null,
 });
 
 const isReady = () => state.dependencies?.ready ?? false;
 
+const findJob = (id: string) => state.jobs.find((j) => j.id === id);
 const updateJob = (id: string, patch: Partial<DownloadJob>) =>
   setState("jobs", (job) => job.id === id, patch);
+
+const findBatch = (id: string | null) => state.batches.find((b) => b.id === id);
+const updateBatch = (id: string, patch: Partial<Batch>) =>
+  setState("batches", (batch) => batch.id === id, patch);
+const jobsOf = (batchId: string) =>
+  state.jobs.filter((j) => j.batchId === batchId).sort((a, b) => a.position - b.position);
 
 // ---- dependencies ----
 
@@ -177,46 +255,433 @@ function extractUrls(text: string): string[] {
     .filter((s) => /^https?:\/\//i.test(s));
 }
 
-// returns how many links were queued
+// what a link leads to. Asking yt-dlp would take a few seconds for every link, so this goes by
+// what the links of the usual sites look like; anything else is a song
+function readLink(link: string): { isPlaylist: boolean; playlistUrl: string | null } {
+  const song = { isPlaylist: false, playlistUrl: null };
+  let url: URL;
+  try {
+    url = new URL(link);
+  } catch {
+    return song;
+  }
+  const host = url.hostname.toLowerCase().replace(/^(www|m|music)\./, "");
+  const path = url.pathname;
+
+  if (host === "youtube.com" || host === "youtu.be") {
+    if (/^\/(playlist|browse\/)/.test(path)) return { isPlaylist: true, playlistUrl: null };
+    // RD: a mix without an end. WL and LL: watch later and likes, which only the user can see
+    const list = url.searchParams.get("list");
+    return list && !/^(RD|WL$|LL$)/.test(list)
+      ? {
+          isPlaylist: false,
+          playlistUrl: `https://www.youtube.com/playlist?list=${encodeURIComponent(list)}`,
+        }
+      : song;
+  }
+  const isPlaylist =
+    (host === "soundcloud.com" && /^\/[^/]+\/sets\/[^/]+/.test(path)) ||
+    (host.endsWith("bandcamp.com") && path.startsWith("/album/"));
+  return { isPlaylist, playlistUrl: null };
+}
+
+const newJob = (url: string): DownloadJob => ({
+  id: crypto.randomUUID(),
+  url,
+  status: "queued",
+  stage: "starting",
+  percent: null,
+  track: null,
+  error: null,
+  playlistUrl: null,
+  batchId: null,
+  position: 0,
+  title: null,
+  artist: "",
+  thumbnail: null,
+  edits: null,
+  issue: null,
+});
+
+// queues the songs and looks up the playlists. Returns how many links there were
 function enqueue(text: string): number {
   const urls = extractUrls(text);
-  if (urls.length === 0) return 0;
+  const newJobs: DownloadJob[] = [];
+  for (const url of urls) {
+    const { isPlaylist, playlistUrl } = readLink(url);
+    if (isPlaylist) loadPlaylist(url);
+    else newJobs.push({ ...newJob(url), playlistUrl });
+  }
 
-  const newJobs: DownloadJob[] = urls.map((url) => ({
-    id: crypto.randomUUID(),
-    url,
-    status: "queued",
-    stage: "starting",
-    percent: null,
-    track: null,
-    error: null,
-  }));
-
-  setState("jobs", (jobs) => [...newJobs, ...jobs]);
-  pump();
+  if (newJobs.length > 0) {
+    setState("jobs", (jobs) => [...newJobs, ...jobs]);
+    pump();
+  }
   return urls.length;
 }
+
+// ---- playlists ----
+
+const updateListing = (id: string, patch: Partial<Listing>) =>
+  setState("listings", (listing) => listing.id === id, patch);
+
+async function loadPlaylist(url: string): Promise<void> {
+  if (state.listings.some((l) => l.url === url && l.status !== "error")) return;
+
+  const id = crypto.randomUUID();
+  const listing: Listing = {
+    id,
+    url,
+    status: "loading",
+    error: null,
+    title: "",
+    thumbnail: null,
+    truncated: false,
+    entries: [],
+    createPlaylist: true,
+    playlistName: "",
+  };
+  // replaces a failed attempt
+  setState("listings", (all) => [listing, ...all.filter((l) => l.url !== url)]);
+
+  try {
+    const found = await invoke<{
+      title: string;
+      thumbnail: string | null;
+      entries: PlaylistEntry[];
+      truncated: boolean;
+    }>("list_playlist", { url });
+    updateListing(id, {
+      status: "ready",
+      title: found.title || "Playlist",
+      thumbnail: found.thumbnail,
+      playlistName: found.title,
+      truncated: found.truncated,
+      entries: found.entries.map((e) => ({ ...e, picked: e.available || isOwned(e) })),
+    });
+  } catch (err) {
+    updateListing(id, { status: "error", error: String(err) });
+  }
+}
+
+const closeListing = (id: string) =>
+  setState("listings", (all) => all.filter((l) => l.id !== id));
+
+// songs that are in the library already only matter for the playlist
+const isOwned = (e: PlaylistEntry) => e.track_id !== null;
+
+function pickEntry(listingId: string, index: number, picked: boolean): void {
+  setState("listings", (l) => l.id === listingId, "entries", index, "picked", picked);
+}
+
+function pickAll(listingId: string, picked: boolean): void {
+  setState(
+    "listings",
+    (l) => l.id === listingId,
+    "entries",
+    (e) => e.available || isOwned(e),
+    "picked",
+    picked,
+  );
+}
+
+async function downloadListing(listingId: string): Promise<void> {
+  const listing = state.listings.find((l) => l.id === listingId);
+  if (!listing) return;
+
+  const picked = listing.entries
+    .map((entry, position) => ({ entry, position }))
+    .filter(({ entry }) => entry.picked);
+  const batchId = crypto.randomUUID();
+  const newJobs = picked
+    .filter(({ entry }) => !isOwned(entry) && entry.available)
+    .map(({ entry, position }) => ({
+      ...newJob(entry.url),
+      batchId,
+      position,
+      title: entry.title,
+      artist: entry.artist,
+      thumbnail: entry.thumbnail,
+    }));
+  const batch: Batch = {
+    id: batchId,
+    title: (listing.createPlaylist && listing.playlistName.trim()) || listing.title,
+    thumbnail: listing.thumbnail,
+    adding: false,
+    blocked: false,
+    playlistName: listing.createPlaylist ? listing.playlistName : null,
+    playlistId: null,
+    owned: picked.flatMap(({ entry, position }) =>
+      entry.track_id !== null ? [{ trackId: entry.track_id, position }] : [],
+    ),
+  };
+
+  closeListing(listingId);
+  setState("batches", (all) => [batch, ...all]);
+  // newest first, like all jobs: the first song of the playlist is the oldest
+  setState("jobs", (jobs) => [...newJobs.reverse(), ...jobs]);
+  pump();
+  // nothing to wait for
+  if (newJobs.length === 0) {
+    await serial(() => ensurePlaylist(batchId));
+    refreshLibrary();
+  }
+}
+
+// ---- adding songs to the library ----
+
+// one at a time, so two songs of a new album don't both create it, and there's one playlist
+let chain: Promise<unknown> = Promise.resolve();
+const serial = <T>(task: () => Promise<T>): Promise<T | undefined> => {
+  const result = chain.then(task).catch((err) => {
+    console.error("Adding a download failed:", err);
+    return undefined;
+  });
+  chain = result;
+  return result;
+};
+
+// reloading the library is slow, so not after every one of many songs
+let refreshTimer: number | undefined;
+function refreshLibrary(): void {
+  refreshTimer ??= window.setTimeout(() => {
+    refreshTimer = undefined;
+    loadSongs();
+    loadPlaylists();
+  }, 1500);
+}
+
+// creates the playlist with the first song that's added, so none is left behind when all are
+// discarded
+async function ensurePlaylist(batchId: string): Promise<number | null> {
+  const batch = findBatch(batchId);
+  if (!batch || batch.playlistName === null) return null;
+  if (batch.playlistId !== null) return batch.playlistId;
+
+  const playlistId = await invoke<number>("create_playlist", { name: batch.playlistName });
+  updateBatch(batchId, { playlistId });
+  for (const { trackId, position } of batch.owned) {
+    // it may have been removed from the library in the meantime
+    await invoke("add_to_playlist", { playlistId, trackId, position }).catch(console.error);
+  }
+  return playlistId;
+}
+
+async function putInPlaylist(job: DownloadJob, trackId: number): Promise<void> {
+  if (!job.batchId) return;
+  const playlistId = await ensurePlaylist(job.batchId);
+  if (playlistId === null) return;
+  await invoke("add_to_playlist", { playlistId, trackId, position: job.position });
+}
+
+// ---- the songs of a playlist, before they're added ----
+
+// with the user's changes
+function songOf(job: DownloadJob): SongFields {
+  const track = job.track;
+  return {
+    title: track?.title ?? job.title ?? "",
+    artist: track?.artist ?? job.artist,
+    artists: track?.artists ?? [],
+    album: track?.album ?? "",
+    album_artist: track?.album_artist ?? null,
+    album_artists: track?.album_artists ?? [],
+    ...job.edits,
+  };
+}
+
+const isEdited = (job: DownloadJob): boolean => {
+  if (!job.edits) return false;
+  const [before, after] = [songOf({ ...job, edits: null }), songOf(job)];
+  return (
+    after.album_id !== undefined ||
+    (["title", "artist", "album", "album_artist"] as const).some((k) => before[k] !== after[k]) ||
+    (!!job.edits.artists && job.edits.artists.join("\n") !== before.artists.join("\n"))
+  );
+};
+
+// the song as it would be added, and the album it would go to
+async function prepare(job: DownloadJob): Promise<{ song: SongFields; match: AlbumMatch }> {
+  const song = songOf(job);
+  if (!job.edits?.artists) {
+    const found = await splitCredit(song.artist, song.artists);
+    song.artist = cleanCredit(song.artist, song.artists, found);
+    song.artists = found.map((a) => a.name);
+  }
+  const match = await invoke<AlbumMatch>("find_album_match", {
+    title: song.album,
+    artists: song.artists,
+    albumArtist: song.album_artist,
+    albumArtists: song.album_artists,
+  });
+  return { song, match };
+}
+
+const issueOf = (song: SongFields, match: AlbumMatch): Issue | null => {
+  if (!song.title.trim()) return "title";
+  return match.status === "suggested" && song.album_id === undefined ? "album" : null;
+};
+
+// looks for a problem before the user adds the songs. delay: they may still be typing
+const checks = new Map<string, number>();
+function checkSong(id: string, delay = 0): void {
+  clearTimeout(checks.get(id));
+  const timer = window.setTimeout(async () => {
+    try {
+      const job = findJob(id);
+      if (job?.status !== "ready") return;
+      const { song, match } = await prepare(job);
+      if (checks.get(id) !== timer) return; // changed again
+      if (findJob(id)?.status === "ready") updateJob(id, { issue: issueOf(song, match) });
+    } catch (err) {
+      console.error("Checking a download failed:", err); // comes up again when it's added
+    } finally {
+      if (checks.get(id) === timer) {
+        checks.delete(id);
+        addIfWaiting(id);
+      }
+    }
+  }, delay);
+  checks.set(id, timer);
+}
+
+function editSong(id: string, changed: Partial<SongFields>): void {
+  const job = findJob(id);
+  if (job?.status !== "ready") return;
+  updateJob(id, { edits: { ...job.edits, ...changed }, error: null });
+  checkSong(id, 250);
+}
+
+function undoEdits(id: string): void {
+  updateJob(id, { edits: null, error: null });
+  checkSong(id);
+}
+
+// opens a song in the edit panel, or closes it
+function setEditing(id: string | null): void {
+  const previous = state.editingId;
+  if (previous === id) return;
+  setState("editingId", id);
+  // after the panel is gone, which saves what was still being typed
+  if (previous) queueMicrotask(() => addIfWaiting(previous));
+}
+
+const editingJob = () => state.jobs.find((j) => j.id === state.editingId && j.status === "ready");
+
+// "Add all" was pressed: adds the song, unless the user is needed or still editing it
+function addIfWaiting(id: string): void {
+  const job = findJob(id);
+  if (job?.status !== "ready" || job.issue || checks.has(id) || state.editingId === id) return;
+  if (findBatch(job.batchId)?.adding) serial(() => addWithoutReview(id));
+}
+
+async function addWithoutReview(id: string): Promise<void> {
+  const job = findJob(id);
+  if (job?.status !== "ready" || !job.track || state.editingId === id) return;
+
+  updateJob(id, { status: "adding", error: null });
+  try {
+    const { song, match } = await prepare(job);
+    // songs that were added in the meantime can have made a new album with the same title
+    const issue = issueOf(song, match);
+    if (issue) {
+      updateJob(id, { status: "ready", issue });
+      return;
+    }
+
+    const result = await invoke<{ id: number; duplicate: boolean }>("confirm_track_import", {
+      extracted: { ...job.track, ...song },
+    });
+    updateJob(id, { status: result.duplicate ? "duplicate" : "done" });
+    refreshLibrary();
+    await putInPlaylist(job, result.id);
+  } catch (err) {
+    // still "adding": the song itself couldn't be added
+    if (findJob(id)?.status === "adding") {
+      updateJob(id, { status: "ready", issue: "failed", error: String(err) });
+    } else {
+      console.error("Failed to add the song to the playlist:", err);
+    }
+  }
+}
+
+function addAll(batchId: string): void {
+  setEditing(null);
+  updateBatch(batchId, { adding: true });
+  // like setEditing, after the panel is gone
+  queueMicrotask(() => jobsOf(batchId).forEach((job) => addIfWaiting(job.id)));
+}
+
+// after a failed download, or when adding it failed
+function tryAgain(id: string): void {
+  const job = findJob(id);
+  if (job?.status === "error") retry(id);
+  else if (job?.issue === "failed") {
+    updateJob(id, { issue: null, error: null });
+    checkSong(id);
+  }
+}
+
+// takes a song out of a playlist's downloads
+function discardSong(id: string): void {
+  const job = findJob(id);
+  if (!job?.batchId || job.status === "adding") return;
+  const { batchId } = job;
+  if (state.editingId === id) setEditing(null);
+  dropDownload(job);
+  setState("jobs", (jobs) => jobs.filter((j) => j.id !== id));
+  if (jobsOf(batchId).length === 0) removeBatch(batchId);
+}
+
+const setReviewing = (id: string | null) => setState("reviewingId", id);
+
+// ---- running downloads ----
 
 // starts queued jobs while there's room
 function pump(): void {
   if (!isReady()) return;
 
   const running = state.jobs.filter((j) => j.status === "downloading").length;
-  const queued = state.jobs.filter((j) => j.status === "queued").reverse(); // oldest first
+  const queued = state.jobs
+    .filter((j) => j.status === "queued" && !findBatch(j.batchId)?.blocked)
+    .reverse() // oldest first
+    .sort((a, b) => Number(!!a.batchId) - Number(!!b.batchId)); // a playlist can take long
 
   for (const job of queued.slice(0, Math.max(0, MAX_PARALLEL_DOWNLOADS - running))) {
     run(job.id, job.url);
   }
 }
 
+const discardFile = (filePath: string) =>
+  invoke("discard_pending_download", { filePath }).catch((err) =>
+    console.error("Discard error:", err),
+  );
+
+// the site refuses because of too many downloads, not because of this song
+const BLOCKED = /not a bot|too many requests|HTTP Error 429/i;
+
 async function run(id: string, url: string): Promise<void> {
   updateJob(id, { status: "downloading", stage: "starting", percent: null, error: null });
 
   try {
     const track = await invoke<ExtractedTrack>("download_song", { jobId: id, url });
+    const job = findJob(id);
+    if (!job) {
+      // removed just when it finished
+      discardFile(track.file_path);
+      return;
+    }
     updateJob(id, { status: "ready", track, percent: 100 });
+    if (job.batchId) checkSong(id); // then adds it, if "Add all" was pressed
   } catch (err) {
     const message = String(err);
+    const batchId = findJob(id)?.batchId;
+    if (batchId && BLOCKED.test(message)) {
+      // the rest of the playlist would fail too
+      updateJob(id, { status: "queued", stage: "starting", percent: null });
+      updateBatch(batchId, { blocked: true });
+      return;
+    }
     updateJob(
       id,
       message === "cancelled"
@@ -228,8 +693,13 @@ async function run(id: string, url: string): Promise<void> {
   }
 }
 
+function resumeBatch(batchId: string): void {
+  updateBatch(batchId, { blocked: false });
+  pump();
+}
+
 async function cancel(id: string): Promise<void> {
-  const job = state.jobs.find((j) => j.id === id);
+  const job = findJob(id);
   if (!job) return;
 
   if (job.status === "queued") {
@@ -240,13 +710,20 @@ async function cancel(id: string): Promise<void> {
 }
 
 function retry(id: string): void {
-  updateJob(id, { status: "queued", stage: "starting", percent: null, error: null, track: null });
+  updateJob(id, {
+    status: "queued",
+    stage: "starting",
+    percent: null,
+    error: null,
+    track: null,
+    issue: null,
+  });
   pump();
 }
 
 // called by the review modal once confirm_track_import / discard_pending_download ran
 function markImported(id: string, duplicate: boolean): void {
-  updateJob(id, { status: duplicate ? "duplicate" : "done" });
+  updateJob(id, { status: duplicate ? "duplicate" : "done", error: null });
 }
 
 function markDiscarded(id: string): void {
@@ -259,8 +736,85 @@ function dismiss(id: string): void {
   setState("jobs", (jobs) => jobs.filter((j) => j.id !== id));
 }
 
+const isFinished = (job: DownloadJob) => FINISHED.includes(job.status);
+const isBatchFinished = (batchId: string) => jobsOf(batchId).every(isFinished);
+
+// what's left of a song that's taken off the list
+function dropDownload(job: DownloadJob): void {
+  if (job.status === "downloading") invoke("cancel_song_download", { jobId: job.id });
+  if (job.status === "ready" && job.track) discardFile(job.track.file_path);
+}
+
+// stops what's left of a playlist. Songs that were added stay in the library
+function removeBatch(batchId: string): void {
+  const jobs = jobsOf(batchId);
+  if (jobs.some((j) => j.id === state.editingId)) setEditing(null);
+  jobs.forEach(dropDownload);
+  setState("batches", (all) => all.filter((b) => b.id !== batchId));
+  setState("jobs", (all) => all.filter((j) => j.batchId !== batchId));
+}
+
+// a playlist stays complete until all of it is finished
 function clearFinished(): void {
-  setState("jobs", (jobs) => jobs.filter((j) => !FINISHED.includes(j.status)));
+  for (const { id } of [...state.batches]) if (isBatchFinished(id)) removeBatch(id);
+  setState("jobs", (jobs) => jobs.filter((j) => j.batchId || !isFinished(j)));
+}
+
+// ---- songs that aren't in the library yet ----
+
+const isPending = (job: DownloadJob) => job.status === "queued" || job.status === "downloading";
+// they only exist in this list, so closing the app loses them
+const unsaved = () => state.jobs.filter((j) => isPending(j) || j.status === "ready").length;
+
+// nothing more happens until the user does something
+function isWaiting(): boolean {
+  if (state.jobs.some((j) => !j.batchId && j.status === "ready")) return true;
+  return state.batches.some((batch) => {
+    const jobs = jobsOf(batch.id);
+    if (!batch.blocked && jobs.some(isPending)) return false;
+    return jobs.some((j) => isPending(j) || j.status === "ready" || j.status === "error");
+  });
+}
+
+async function confirmClose(): Promise<boolean> {
+  const count = unsaved();
+  return ask(
+    count === 1
+      ? "1 download isn't in your library yet. It's lost if you close the app now."
+      : `${count} downloads aren't in your library yet. They're lost if you close the app now.`,
+    {
+      title: "Close Tamaureus?",
+      kind: "warning",
+      okLabel: "Close anyway",
+      cancelLabel: "Keep it open",
+    },
+  );
+}
+
+function watchUnsaved(): void {
+  createRoot(() => {
+    createEffect(() => setDownloadsWaiting(isWaiting()));
+
+    // only while there's something to lose: the window closes as usual otherwise
+    const hasUnsaved = createMemo(() => unsaved() > 0);
+    createEffect(
+      on(hasUnsaved, (hasUnsaved) => {
+        if (!hasUnsaved) return;
+        let asking = false;
+        const listening = getCurrentWindow().onCloseRequested(async (event) => {
+          // pressed again while the question is open
+          if (asking) return event.preventDefault();
+          asking = true;
+          try {
+            if (!(await confirmClose())) event.preventDefault();
+          } finally {
+            asking = false;
+          }
+        });
+        onCleanup(() => listening.then((stop) => stop()));
+      }),
+    );
+  });
 }
 
 // ---- init ----
@@ -270,6 +824,8 @@ let initialized = false;
 async function init(): Promise<void> {
   if (initialized) return;
   initialized = true;
+
+  watchUnsaved();
 
   listen<ToolInstallProgress>("tool-install-progress", (event) => {
     if (state.installing) setState("installing", event.payload);
@@ -306,5 +862,28 @@ export const ytdlpStore = {
   clearFinished,
   markImported,
   markDiscarded,
-  isFinished: (job: DownloadJob) => FINISHED.includes(job.status),
+  isFinished,
+  // playlists
+  loadPlaylist,
+  updateListing,
+  closeListing,
+  pickEntry,
+  pickAll,
+  downloadListing,
+  jobsOf,
+  isBatchFinished,
+  addAll,
+  tryAgain,
+  resumeBatch,
+  removeBatch,
+  setReviewing,
+  // the songs of one
+  songOf,
+  isEdited,
+  editSong,
+  undoEdits,
+  discardSong,
+  setEditing,
+  editingJob,
+  serial,
 };

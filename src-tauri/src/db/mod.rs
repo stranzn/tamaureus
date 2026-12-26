@@ -215,6 +215,16 @@ impl Database {
         Ok(maybe_id)
     }
 
+    // where the downloaded songs came from: yt-dlp leaves the link in the comment of the file
+    pub async fn source_links(&self) -> Result<Vec<(i64, String)>, String> {
+        sqlx::query_as(
+            "SELECT track_id, value FROM track_tags WHERE key = 'COMMENT' AND value LIKE 'http%'",
+        )
+        .fetch_all(&self.db)
+        .await
+        .map_err(db_err)
+    }
+
     // playlist queries
     pub async fn get_playlist(&self, id: i64) -> Result<Playlist, String> {
         sqlx::query_as::<_, Playlist>(
@@ -284,6 +294,64 @@ impl Database {
         }
 
         Ok(playlist_id)
+    }
+
+    // A new, empty playlist. A name that's taken gets a number: "Mix (2)"
+    pub async fn create_playlist(&self, name: &str) -> Result<i64, String> {
+        let name = match name.trim() {
+            "" => "New Playlist",
+            name => name,
+        };
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
+        let mut free = name.to_string();
+        for n in 2.. {
+            let taken: bool = sqlx::query_scalar(
+                "SELECT EXISTS (SELECT 1 FROM playlists
+                 WHERE is_system = 0 AND name = ? COLLATE NOCASE)",
+            )
+            .bind(&free)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_err)?;
+            if !taken {
+                break;
+            }
+            free = format!("{name} ({n})");
+        }
+        let id = sqlx::query_scalar("INSERT INTO playlists (name) VALUES (?) RETURNING id")
+            .bind(&free)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        tx.commit().await.map_err(db_err)?;
+        Ok(id)
+    }
+
+    // Adds one song at a position, or at the end if that's taken because the playlist was
+    // changed in the meantime. Does nothing if the song is already in it. Positions may have
+    // gaps, so songs can be added in any order and still end up in the right one
+    pub async fn add_to_playlist(
+        &self,
+        playlist_id: i64,
+        track_id: i64,
+        position: i64,
+    ) -> Result<(), String> {
+        sqlx::query(
+            "INSERT INTO playlist_tracks (playlist_id, track_id, position)
+             SELECT ?1, ?2, CASE
+                 WHEN EXISTS (SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND position = ?3)
+                 THEN (SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_id = ?1)
+                 ELSE ?3 END
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2)",
+        )
+        .bind(playlist_id)
+        .bind(track_id)
+        .bind(position)
+        .execute(&self.db)
+        .await
+        .map(|_| ())
+        .map_err(db_err)
     }
 
     // Returns tracks in position order
@@ -451,6 +519,24 @@ pub async fn update_playlist(
 #[tauri::command]
 pub async fn delete_playlist(state: tauri::State<'_, Database>, id: i64) -> Result<(), String> {
     state.delete_playlist(id).await
+}
+
+#[tauri::command]
+pub async fn create_playlist(
+    state: tauri::State<'_, Database>,
+    name: String,
+) -> Result<i64, String> {
+    state.create_playlist(&name).await
+}
+
+#[tauri::command]
+pub async fn add_to_playlist(
+    state: tauri::State<'_, Database>,
+    playlist_id: i64,
+    track_id: i64,
+    position: i64,
+) -> Result<(), String> {
+    state.add_to_playlist(playlist_id, track_id, position).await
 }
 
 #[tauri::command]
@@ -657,6 +743,38 @@ mod tests {
         let none = TrackDetails { album_id: None, track_number: None, track_total: None, year: None };
         assert_eq!(lib.get_track_details(id).await.unwrap(), none);
         assert!(lib.get_track_details(999).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn songs_added_out_of_order_end_up_in_playlist_order() {
+        let lib = test_library().await;
+        let mut ids = Vec::new();
+        for title in ["1", "2", "3", "4"] {
+            ids.push(lib.add_track(song(title, "A")).await.unwrap());
+        }
+        let playlist = lib.create_playlist("Mix").await.unwrap();
+        for (track, position) in [(2, 5), (0, 0), (1, 3), (0, 9)] {
+            lib.add_to_playlist(playlist, ids[track], position).await.unwrap();
+        }
+        // taken: goes to the end
+        lib.add_to_playlist(playlist, ids[3], 3).await.unwrap();
+
+        let titles: Vec<String> =
+            lib.get_playlist_tracks(playlist).await.unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["1", "2", "3", "4"]);
+        // the playlist was deleted during the downloads
+        assert!(lib.add_to_playlist(99, ids[0], 0).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_taken_playlist_name_gets_a_number() {
+        let lib = test_library().await;
+        let mut names = Vec::new();
+        for name in ["Mix", "mix", " Mix ", ""] {
+            let id = lib.create_playlist(name).await.unwrap();
+            names.push(lib.get_playlist(id).await.unwrap().name);
+        }
+        assert_eq!(names, ["Mix", "mix (2)", "Mix (3)", "New Playlist"]);
     }
 
     #[tokio::test]

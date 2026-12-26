@@ -1,0 +1,377 @@
+import { createEffect, createSignal, For, onCleanup, Show, type JSX } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
+import AlbumInput from "./AlbumInput";
+import ArtistInput from "./ArtistInput";
+import WrappingInput from "./WrappingInput";
+import { albums } from "../../store/libraryStore";
+import { cleanCredit, splitCredit } from "../../utils/artists";
+import type { Album, AlbumMatch, ArtistCredit } from "../../types/library";
+
+// what can be changed about a song before it's added to the library
+export interface SongFields {
+  title: string;
+  artist: string; // as written, ex. "A feat. B"
+  artists: string[]; // the names, if the source lists them separately
+  album: string;
+  album_artist: string | null;
+  album_artists: string[];
+  // which of the albums with the same title it belongs to: null = none of them,
+  // undefined = not chosen yet
+  album_id?: number | null;
+}
+
+interface Options {
+  active: () => boolean; // whether the fields are shown
+  // choose the first of the suggested albums, instead of leaving the choice open
+  preselectAlbum?: boolean;
+  // what the user changed, not what was loaded
+  onEdit?: (changed: Partial<SongFields>) => void;
+}
+
+// The title, artists and album of a song that's being added, and which album in the library
+// they lead to. For the add-song window and the edit panel of downloads
+export function createSongDetails(options: Options) {
+  const [title, setTitle] = createSignal("");
+  const [artists, setArtists] = createSignal<ArtistCredit[]>([]);
+  const [artistDraft, setArtistDraft] = createSignal("");
+  // how the artists are written on the song; follows the tags once they're edited
+  const [credit, setCredit] = createSignal("");
+  const [album, setAlbum] = createSignal("");
+  // from the file or download. Not a field: only shown, and changed, with the album match
+  const [albumArtist, setAlbumArtist] = createSignal("");
+  const [albumArtists, setAlbumArtists] = createSignal<string[]>([]);
+  const [albumMatch, setAlbumMatch] = createSignal<AlbumMatch>({ status: "none" });
+  // suggested album to join; null = keep this song in an album of its own
+  const noChoice = options.preselectAlbum ? null : undefined;
+  const [joinAlbumId, setJoinAlbumId] = createSignal<number | null | undefined>(noChoice);
+
+  const artistFields = () => ({ artist: credit(), artists: artists().map((a) => a.name) });
+  const albumFields = () => ({
+    album: album(),
+    album_artist: albumArtist().trim() || null,
+    album_artists: albumArtists(),
+    album_id: joinAlbumId(),
+  });
+
+  // saving waits for this, so it never sees half-loaded artists
+  let artistsPending: Promise<void> = Promise.resolve();
+  let loaded = 0;
+  // the song's own album artist, while a picked album has replaced it
+  let replacedAlbumArtist: { credit: string; names: string[] } | null = null;
+  let choiceLoaded = false; // the album was chosen before, so it isn't reset
+
+  const load = (song: SongFields) => {
+    setTitle(song.title);
+    setArtistDraft("");
+    setCredit(song.artist);
+    setAlbum(song.album);
+    setAlbumArtist(song.album_artist ?? "");
+    setAlbumArtists(song.album_artists);
+    setJoinAlbumId(song.album_id === undefined ? noChoice : song.album_id);
+    choiceLoaded = song.album_id !== undefined;
+    replacedAlbumArtist = null;
+
+    const id = ++loaded;
+    setArtists([]);
+    artistsPending = splitCredit(song.artist, song.artists).then((found) => {
+      if (id !== loaded) return;
+      setArtists(found);
+      setCredit(cleanCredit(song.artist, song.artists, found));
+    });
+  };
+
+  const changeTitle = (text: string) => {
+    setTitle(text);
+    options.onEdit?.({ title: text });
+  };
+
+  // written: how they're credited, if that isn't just their names
+  const changeArtists = (next: ArtistCredit[], written?: string) => {
+    const seen = new Set<string>();
+    const unique = next.filter((a) => {
+      const key = a.name.toLowerCase();
+      return !seen.has(key) && seen.add(key);
+    });
+    setArtists(unique);
+    setCredit(written ?? unique.map((a) => a.name).join(", "));
+    options.onEdit?.(artistFields());
+  };
+
+  const commitArtistDraft = () => {
+    const text = artistDraft().trim();
+    setArtistDraft("");
+    if (text) {
+      artistsPending = artistsPending.then(async () => {
+        const found = await splitCredit(text);
+        changeArtists([...artists(), ...found]);
+      });
+    }
+    return artistsPending;
+  };
+
+  const removeArtist = (index: number) => changeArtists(artists().filter((_, i) => i !== index));
+
+  // same artists as written, only linked separately: the credit stays
+  const splitArtist = (index: number) =>
+    changeArtists(
+      artists().flatMap((a, i) =>
+        i === index ? a.parts.map((name) => ({ name, parts: [] })) : [a],
+      ),
+      credit(),
+    );
+
+  const restoreAlbumArtist = () => {
+    if (!replacedAlbumArtist) return;
+    setAlbumArtist(replacedAlbumArtist.credit);
+    setAlbumArtists(replacedAlbumArtist.names);
+    replacedAlbumArtist = null;
+  };
+
+  const changeAlbum = (text: string) => {
+    restoreAlbumArtist();
+    setAlbum(text);
+    if (!options.preselectAlbum) setJoinAlbumId(undefined); // it was about another title
+    options.onEdit?.(albumFields());
+  };
+
+  // An album picked from the suggestions. The match goes by title and album artist, so one
+  // on the song that says otherwise would lead to a different album than the picked one
+  const pickAlbum = (picked: Album) => {
+    restoreAlbumArtist();
+    const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const shareTitle = albums().filter((a) => same(a.title, picked.title)).length > 1;
+    if ((albumArtist() || shareTitle) && !same(albumArtist(), picked.artist_name)) {
+      replacedAlbumArtist = { credit: albumArtist(), names: albumArtists() };
+      setAlbumArtist(shareTitle ? picked.artist_name : "");
+      setAlbumArtists([]);
+    }
+    setAlbum(picked.title);
+    setJoinAlbumId(picked.id);
+    options.onEdit?.(albumFields());
+  };
+
+  const chooseAlbum = (id: number | null) => {
+    setJoinAlbumId(id);
+    options.onEdit?.({ album_id: id });
+  };
+
+  const changeAlbumArtist = (text: string) => {
+    replacedAlbumArtist = null; // the user's own choice stays
+    setAlbumArtist(text);
+    setAlbumArtists([]);
+    options.onEdit?.(albumFields());
+  };
+
+  // ask the backend which album these fields lead to. The user's choice is kept while it's
+  // still among the suggestions
+  let lookup = 0;
+  const lookUpAlbum = async () => {
+    const id = ++lookup;
+    const suggestedIds = () => {
+      const match = albumMatch();
+      return match.status === "suggested" ? match.albums.map((a) => a.id).join() : "";
+    };
+    try {
+      const match = await invoke<AlbumMatch>("find_album_match", {
+        title: album(),
+        artists: artists().map((a) => a.name),
+        albumArtist: albumArtist() || null,
+        albumArtists: albumArtists(),
+      });
+      if (id !== lookup) return; // the fields changed in the meantime
+      const before = suggestedIds();
+      setAlbumMatch(match);
+      if (suggestedIds() === before) return;
+
+      const suggested = match.status === "suggested" ? match.albums : [];
+      if (suggested.length > 0) {
+        const keep = choiceLoaded || suggested.some((a) => a.id === joinAlbumId());
+        choiceLoaded = false;
+        if (keep) return;
+      }
+      setJoinAlbumId(options.preselectAlbum ? (suggested[0]?.id ?? null) : undefined);
+    } catch (err) {
+      console.error("Album lookup failed:", err);
+    }
+  };
+
+  createEffect(() => {
+    if (!options.active()) {
+      lookup++;
+      setAlbumMatch({ status: "none" });
+      setJoinAlbumId(noChoice);
+      return;
+    }
+    album(), artists(), albumArtist(); // look again when one of these changes
+    const timer = setTimeout(lookUpAlbum, 200);
+    onCleanup(() => clearTimeout(timer));
+  });
+
+  const values = (): SongFields => ({
+    title: title(),
+    ...artistFields(),
+    ...albumFields(),
+    album_id: joinAlbumId() ?? null,
+  });
+
+  return {
+    title,
+    artists,
+    artistDraft,
+    credit,
+    album,
+    albumArtist,
+    albumMatch,
+    joinAlbumId,
+    load,
+    values,
+    changeTitle,
+    setArtistDraft,
+    commitArtistDraft,
+    removeArtist,
+    splitArtist,
+    changeAlbum,
+    pickAlbum,
+    chooseAlbum,
+    changeAlbumArtist,
+    lookUpAlbum,
+  };
+}
+
+type SongDetails = ReturnType<typeof createSongDetails>;
+
+const songCount = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
+
+export function SongFieldsForm(props: { details: SongDetails }) {
+  const details = props.details;
+  return (
+    <div class="space-y-5">
+      <div class="space-y-1">
+        <label class="text-xs text-ink font-semibold">Title</label>
+        <WrappingInput
+          label="Title"
+          value={details.title()}
+          onInput={details.changeTitle}
+          placeholder="Title"
+        />
+      </div>
+
+      <div class="space-y-1">
+        <label class="text-xs text-ink font-semibold">Artist</label>
+        <ArtistInput
+          artists={details.artists()}
+          draft={details.artistDraft()}
+          onDraftChange={details.setArtistDraft}
+          onCommit={details.commitArtistDraft}
+          onRemove={details.removeArtist}
+          onSplit={details.splitArtist}
+        />
+      </div>
+
+      <div class="space-y-2">
+        <div class="space-y-1">
+          <label class="text-xs text-ink font-semibold">Album</label>
+          <AlbumInput
+            value={details.album()}
+            onInput={details.changeAlbum}
+            onPick={details.pickAlbum}
+          />
+        </div>
+        <AlbumMatchInfo details={details} />
+      </div>
+    </div>
+  );
+}
+
+// where the song ends up, and the question which album it belongs to when that's unclear
+function AlbumMatchInfo(props: { details: SongDetails }) {
+  const details = props.details;
+  const [editingAlbumArtist, setEditingAlbumArtist] = createSignal(false);
+
+  const existing = () => {
+    const match = details.albumMatch();
+    return match.status === "existing" ? match.album : null;
+  };
+  const suggested = () => {
+    const match = details.albumMatch();
+    return match.status === "suggested" ? match.albums : null;
+  };
+
+  const Choice = (choice: { id: number | null; children: JSX.Element }) => (
+    <label class="flex items-center gap-2 cursor-pointer text-ink">
+      <input
+        type="radio"
+        name="album-choice"
+        checked={details.joinAlbumId() === choice.id}
+        onChange={() => details.chooseAlbum(choice.id)}
+        class="shrink-0"
+      />
+      <span class="min-w-0 wrap-anywhere">{choice.children}</span>
+    </label>
+  );
+
+  return (
+    <>
+      <Show when={existing() || details.albumMatch().status === "new"}>
+        <p class="text-xs text-ink-muted wrap-anywhere">
+          <Show
+            when={existing()}
+            fallback={
+              <>
+                New album by{" "}
+                {details.albumArtist().trim() || details.credit() || "an unknown artist"}.{" "}
+              </>
+            }
+          >
+            {(match) => (
+              <>
+                Goes into "{match().title}" by {match().artist_name || "an unknown artist"} (
+                {songCount(match().track_count)}).{" "}
+              </>
+            )}
+          </Show>
+          <Show when={!editingAlbumArtist()}>
+            <button
+              type="button"
+              onClick={() => setEditingAlbumArtist(true)}
+              class="text-accent underline underline-offset-2 hover:text-accent-hover"
+            >
+              Change
+            </button>
+          </Show>
+        </p>
+      </Show>
+      <Show when={suggested()}>
+        {(albums) => (
+          <div class="space-y-2 rounded-lg border border-line bg-field p-3 text-xs">
+            <p class="text-ink-muted">
+              You already have an album with this title. Is this song part of it?
+            </p>
+            <For each={albums()}>
+              {(a) => (
+                <Choice id={a.id}>
+                  Yes, add it to "{a.title}" by {a.artist_name} ({songCount(a.track_count)})
+                </Choice>
+              )}
+            </For>
+            <Choice id={null}>No, it's a different album</Choice>
+          </div>
+        )}
+      </Show>
+      <Show when={editingAlbumArtist() && details.albumMatch().status !== "none"}>
+        <label class="flex items-center gap-2 text-xs text-ink-muted">
+          <span class="shrink-0">The album is by</span>
+          <input
+            type="text"
+            list="library-artists"
+            value={details.albumArtist()}
+            ref={(el) => queueMicrotask(() => el.focus())}
+            onInput={(e) => details.changeAlbumArtist(e.currentTarget.value)}
+            placeholder={details.credit() || "Album artist"}
+            class="flex-1 min-w-0 rounded-md bg-field border border-line-strong px-2 py-1.5 text-ink focus:border-accent focus:outline-none"
+          />
+        </label>
+      </Show>
+    </>
+  );
+}
