@@ -325,7 +325,8 @@ function enqueue(text: string): number {
   }
 
   if (newJobs.length > 0) {
-    setState("jobs", (jobs) => [...newJobs, ...jobs]);
+    // newest first: the first link is the oldest, so it's downloaded first
+    setState("jobs", (jobs) => [...newJobs.reverse(), ...jobs]);
     pump();
   }
   return urls.length;
