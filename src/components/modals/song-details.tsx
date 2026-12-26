@@ -29,6 +29,14 @@ interface Options {
   currentAlbumId?: number | null;
   // what the user changed, not what was loaded
   onEdit?: (changed: Partial<SongFields>) => void;
+  forAll?: ForAll;
+}
+
+// for one of several songs: the choice between albums with the same title can go for all of them
+interface ForAll {
+  label: () => string | null; // null = there are no others
+  initial: boolean;
+  onChoose: (id: number | null, albums: number[], forAll: boolean) => void;
 }
 
 // The title, artists and album of a song that's being added or edited, and which album in the
@@ -153,9 +161,19 @@ export function createSongDetails(options: Options) {
     options.onEdit?.(albumFields());
   };
 
+  const [isForAll, setIsForAll] = createSignal(options.forAll?.initial ?? false);
   const chooseAlbum = (id: number | null) => {
     setJoinAlbumId(id);
-    options.onEdit?.({ album_id: id });
+    const match = albumMatch();
+    if (options.forAll && match.status === "suggested") {
+      const all = isForAll() && options.forAll.label() !== null;
+      options.forAll.onChoose(id, match.albums.map((a) => a.id), all);
+    } else options.onEdit?.({ album_id: id });
+  };
+  const toggleForAll = (on: boolean) => {
+    setIsForAll(on);
+    const chosen = joinAlbumId();
+    if (chosen !== undefined) chooseAlbum(chosen);
   };
 
   const changeAlbumArtist = (text: string) => {
@@ -229,6 +247,9 @@ export function createSongDetails(options: Options) {
     albumMatch,
     joinAlbumId,
     currentAlbumId: options.currentAlbumId,
+    forAllLabel: () => options.forAll?.label() ?? null,
+    isForAll,
+    toggleForAll,
     load,
     values,
     changeTitle,
@@ -361,6 +382,19 @@ function AlbumMatchInfo(props: { details: SongDetails }) {
               )}
             </For>
             <Choice id={null}>No, it's a different album</Choice>
+            <Show when={details.forAllLabel()}>
+              {(label) => (
+                <label class="flex items-center gap-2 border-t border-line pt-2 cursor-pointer text-ink">
+                  <input
+                    type="checkbox"
+                    checked={details.isForAll()}
+                    onChange={(e) => details.toggleForAll(e.currentTarget.checked)}
+                    class="shrink-0 accent-accent"
+                  />
+                  <span class="min-w-0">{label()}</span>
+                </label>
+              )}
+            </Show>
           </div>
         )}
       </Show>

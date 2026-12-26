@@ -72,3 +72,54 @@ pub async fn delete_track_file(app: AppHandle, src_file: String) -> Result<Strin
     }
 }
 
+#[derive(serde::Serialize)]
+pub struct MusicFolder {
+    path: String,
+    size: Option<u64>, // bytes, None = the folder isn't there or can't be read
+}
+
+// everything in the folder, also what isn't in the library. Links aren't followed
+fn folder_size(dir: &Path) -> std::io::Result<u64> {
+    let mut size = 0;
+    for entry in fs::read_dir(dir)?.flatten() {
+        // a file can disappear in the meantime, and a folder in it can be off limits
+        let Ok(metadata) = entry.metadata() else { continue };
+        size += if metadata.is_dir() {
+            folder_size(&entry.path()).unwrap_or(0)
+        } else {
+            metadata.len()
+        };
+    }
+    Ok(size)
+}
+
+// where the music is, and how much space it takes up
+#[tauri::command]
+pub async fn get_music_folder(app: AppHandle) -> Result<MusicFolder, String> {
+    let dir = download_track::resolve_music_dir(&app)?;
+    // can take a moment for a large folder
+    tauri::async_runtime::spawn_blocking(move || MusicFolder {
+        path: dir.to_string_lossy().into_owned(),
+        size: folder_size(&dir).ok(),
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_size_of_a_folder_includes_the_folders_in_it() {
+        let dir = std::env::temp_dir().join(format!("tamaureus-folder-size-{}", std::process::id()));
+        fs::create_dir_all(dir.join("album/disc 2")).unwrap();
+        assert_eq!(folder_size(&dir).unwrap(), 0);
+        fs::write(dir.join("a.mp3"), [0; 1000]).unwrap();
+        fs::write(dir.join("album/b.mp3"), [0; 200]).unwrap();
+        fs::write(dir.join("album/disc 2/c.mp3"), [0; 30]).unwrap();
+        assert_eq!(folder_size(&dir).unwrap(), 1230);
+        fs::remove_dir_all(&dir).unwrap();
+        assert!(folder_size(&dir).is_err());
+    }
+}

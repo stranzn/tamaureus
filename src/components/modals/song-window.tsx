@@ -2,18 +2,12 @@ import { onCleanup, Show, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import ArtBackdrop from "../art-backdrop";
 import { MusicNote } from "../icons";
-import { formatDuration } from "../../utils/format";
+import { formatDuration, formatFileSize } from "../../utils/format";
 
 export const cancelButton =
   "rounded-lg px-5 h-10 text-sm font-medium text-ink-muted transition-colors hover:bg-raised hover:text-ink disabled:opacity-40";
 export const saveButton =
   "rounded-lg px-5 h-10 text-sm font-semibold bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-40";
-
-const formatFileSize = (bytes: number) => {
-  if (!bytes || bytes <= 0) return "unknown";
-  const mb = bytes / (1024 * 1024);
-  return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
-};
 
 interface Props extends ParentProps {
   title: string;
@@ -71,7 +65,7 @@ export default function SongWindow(props: Props) {
             <div class="relative space-y-2 text-xs font-medium text-ink/80">
               <div class="flex justify-between border-b border-ink/15 pb-2">
                 <span>Size</span>
-                <span class="text-ink">{formatFileSize(props.fileSize)}</span>
+                <span class="text-ink">{props.fileSize > 0 ? formatFileSize(props.fileSize) : "unknown"}</span>
               </div>
               <div class="flex justify-between border-b border-ink/15 pb-2">
                 <span>Length</span>

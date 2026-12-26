@@ -110,6 +110,14 @@ export interface DownloadJob {
   thumbnail: string | null;
   edits: Partial<SongFields> | null; // what the user changed
   issue: Issue | null; // why it can't be added without the user
+  sameTitle: number[]; // the albums it could be part of, when only the user knows
+}
+
+// "Do this for all": which album the songs of a playlist with this album title are part of
+interface AlbumAnswer {
+  title: string;
+  albumId: number | null; // null = none of the ones there were
+  albums: number[]; // the ones there were
 }
 
 export type Issue =
@@ -143,6 +151,7 @@ export interface Batch {
   playlistId: number | null; // once the first song is added
   playlistStart: number; // after the songs that were in it already
   owned: { trackId: number; position: number }[]; // already in the library, only for the playlist
+  albumAnswers: AlbumAnswer[];
 }
 
 interface DownloaderState {
@@ -302,6 +311,7 @@ const newJob = (url: string): DownloadJob => ({
   thumbnail: null,
   edits: null,
   issue: null,
+  sameTitle: [],
 });
 
 // queues the songs and looks up the playlists. Returns how many links there were
@@ -418,6 +428,7 @@ async function downloadListing(listingId: string): Promise<void> {
     owned: picked.flatMap(({ entry, position }) =>
       entry.track_id !== null ? [{ trackId: entry.track_id, position }] : [],
     ),
+    albumAnswers: [],
   };
 
   closeListing(listingId);
@@ -488,10 +499,28 @@ async function putInPlaylist(job: DownloadJob, trackId: number): Promise<void> {
 
 // ---- the songs of a playlist, before they're added ----
 
+const titleKey = (title: string) => title.trim().toLowerCase();
+
+// what the user answered for all songs with this album title. undefined = nothing yet
+function answerForAll(
+  job: DownloadJob,
+  title: string,
+  sameTitle: number[],
+): number | null | undefined {
+  const answers = (findBatch(job.batchId)?.albumAnswers ?? []).filter(
+    (a) => a.title === titleKey(title),
+  );
+  const picked = answers.find((a) => a.albumId !== null && sameTitle.includes(a.albumId));
+  if (picked) return picked.albumId;
+  const none = answers.find((a) => a.albumId === null);
+  // a different album: once the first of these songs has made it, the others go there too
+  return none && (sameTitle.find((id) => !none.albums.includes(id)) ?? null);
+}
+
 // with the user's changes
 function songOf(job: DownloadJob): SongFields {
   const track = job.track;
-  return {
+  const song: SongFields = {
     title: track?.title ?? job.title ?? "",
     artist: track?.artist ?? job.artist,
     artists: track?.artists ?? [],
@@ -500,20 +529,22 @@ function songOf(job: DownloadJob): SongFields {
     album_artists: track?.album_artists ?? [],
     ...job.edits,
   };
+  if (song.album_id === undefined) song.album_id = answerForAll(job, song.album, job.sameTitle);
+  return song;
 }
 
 const isEdited = (job: DownloadJob): boolean => {
   if (!job.edits) return false;
   const [before, after] = [songOf({ ...job, edits: null }), songOf(job)];
   return (
-    after.album_id !== undefined ||
+    job.edits.album_id !== undefined ||
     (["title", "artist", "album", "album_artist"] as const).some((k) => before[k] !== after[k]) ||
     (!!job.edits.artists && job.edits.artists.join("\n") !== before.artists.join("\n"))
   );
 };
 
-// the song as it would be added, and the album it would go to
-async function prepare(job: DownloadJob): Promise<{ song: SongFields; match: AlbumMatch }> {
+// the song as it would be added, and the albums it could be part of if that's unclear
+async function prepare(job: DownloadJob): Promise<{ song: SongFields; sameTitle: number[] }> {
   const song = songOf(job);
   if (!job.edits?.artists) {
     const found = await splitCredit(song.artist, song.artists);
@@ -526,12 +557,15 @@ async function prepare(job: DownloadJob): Promise<{ song: SongFields; match: Alb
     albumArtist: song.album_artist,
     albumArtists: song.album_artists,
   });
-  return { song, match };
+  const sameTitle = match.status === "suggested" ? match.albums.map((a) => a.id) : [];
+  song.album_id = job.edits?.album_id;
+  if (song.album_id === undefined) song.album_id = answerForAll(job, song.album, sameTitle);
+  return { song, sameTitle };
 }
 
-const issueOf = (song: SongFields, match: AlbumMatch): Issue | null => {
+const issueOf = (song: SongFields, sameTitle: number[]): Issue | null => {
   if (!song.title.trim()) return "title";
-  return match.status === "suggested" && song.album_id === undefined ? "album" : null;
+  return sameTitle.length > 0 && song.album_id === undefined ? "album" : null;
 };
 
 // looks for a problem before the user adds the songs. delay: they may still be typing
@@ -542,9 +576,11 @@ function checkSong(id: string, delay = 0): void {
     try {
       const job = findJob(id);
       if (job?.status !== "ready") return;
-      const { song, match } = await prepare(job);
+      const { song, sameTitle } = await prepare(job);
       if (checks.get(id) !== timer) return; // changed again
-      if (findJob(id)?.status === "ready") updateJob(id, { issue: issueOf(song, match) });
+      if (findJob(id)?.status === "ready") {
+        updateJob(id, { issue: issueOf(song, sameTitle), sameTitle });
+      }
     } catch (err) {
       console.error("Checking a download failed:", err); // comes up again when it's added
     } finally {
@@ -562,6 +598,35 @@ function editSong(id: string, changed: Partial<SongFields>): void {
   if (job?.status !== "ready") return;
   updateJob(id, { edits: { ...job.edits, ...changed }, error: null });
   checkSong(id, 250);
+}
+
+// the downloaded songs of the playlist that have the same question about their album
+function sameAlbumSongs(job: DownloadJob): DownloadJob[] {
+  const title = titleKey(songOf(job).album);
+  return jobsOf(job.batchId!).filter(
+    (j) =>
+      j.status === "ready" && j.sameTitle.length > 0 && titleKey(songOf(j).album) === title,
+  );
+}
+
+// Which of the albums with the same title a song is part of. forAll: also goes for the other
+// songs of the playlist with this album title, and for the ones that are still downloading
+function answerAlbum(id: string, albumId: number | null, albums: number[], forAll: boolean): void {
+  const job = findJob(id);
+  const batch = findBatch(job?.batchId ?? null);
+  if (!job || !batch) return;
+  const title = titleKey(songOf(job).album);
+  const others = sameAlbumSongs(job).filter((j) => j.id !== id);
+
+  // instead of an earlier answer to the same question
+  const rest = batch.albumAnswers.filter(
+    (a) => a.title !== title || (a.albumId !== null && !albums.includes(a.albumId)),
+  );
+  updateBatch(batch.id, {
+    albumAnswers: forAll ? [...rest, { title, albumId, albums }] : rest,
+  });
+  editSong(id, { album_id: forAll ? undefined : albumId });
+  others.forEach((j) => checkSong(j.id));
 }
 
 function undoEdits(id: string): void {
@@ -593,11 +658,11 @@ async function addWithoutReview(id: string): Promise<void> {
 
   updateJob(id, { status: "adding", error: null });
   try {
-    const { song, match } = await prepare(job);
+    const { song, sameTitle } = await prepare(job);
     // songs that were added in the meantime can have made a new album with the same title
-    const issue = issueOf(song, match);
+    const issue = issueOf(song, sameTitle);
     if (issue) {
-      updateJob(id, { status: "ready", issue });
+      updateJob(id, { status: "ready", issue, sameTitle });
       return;
     }
 
@@ -606,6 +671,10 @@ async function addWithoutReview(id: string): Promise<void> {
     });
     updateJob(id, { status: result.duplicate ? "duplicate" : "done" });
     refreshLibrary();
+    // its artists are on the album now, which can answer the question for other songs
+    jobsOf(job.batchId!)
+      .filter((j) => j.issue === "album" && titleKey(songOf(j).album) === titleKey(song.album))
+      .forEach((j) => checkSong(j.id, 300));
     await putInPlaylist(job, result.id);
   } catch (err) {
     // still "adding": the song itself couldn't be added
@@ -895,6 +964,8 @@ export const ytdlpStore = {
   isEdited,
   editSong,
   undoEdits,
+  sameAlbumSongs,
+  answerAlbum,
   discardSong,
   setEditing,
   editingJob,

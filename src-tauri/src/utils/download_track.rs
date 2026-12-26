@@ -104,7 +104,7 @@ fn jobs_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 // falls back to <app data>/library if the user hasn't set a music dir in settings yet
-fn resolve_music_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(super) fn resolve_music_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let settings = read_settings(app);
     if !settings.music_dir.is_empty() {
         return Ok(PathBuf::from(settings.music_dir));
