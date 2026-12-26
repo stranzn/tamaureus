@@ -300,10 +300,10 @@ export default function DownloadPage() {
         {(listing) => <PlaylistPicker listing={listing} />}
       </Show>
 
-      <h1 class="text-2xl font-bold text-ink">Download</h1>
-
       {/* @container: the edit panel next to the page can leave it little room */}
-      <div class="@container max-w-2xl">
+      <div class="@container mx-auto max-w-4xl">
+        <h1 class="text-2xl font-bold text-ink">Download</h1>
+
         <Show when={ytdlpStore.state.dependencyError}>
           <p class="mt-4 text-sm text-danger wrap-anywhere">{ytdlpStore.state.dependencyError}</p>
         </Show>
