@@ -55,7 +55,7 @@ export default function BatchSong(props: { job: DownloadJob }) {
     <li
       ref={row}
       // the margins: not behind the top of the card, which stays in view
-      class="group scroll-mt-30 scroll-mb-4 flex min-h-13 items-center gap-3 rounded-lg px-3 transition-colors"
+      class="group scroll-mt-44 @lg:scroll-mt-30 scroll-mb-4 flex min-h-13 items-center gap-3 rounded-lg px-3 transition-colors"
       classList={{ "bg-raised": isOpen(), "hover:bg-raised": canEdit() && !isOpen() }}
     >
       <button

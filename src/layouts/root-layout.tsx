@@ -30,8 +30,7 @@ const RootLayout: ParentComponent = (props) => {
                 </Show>
             </TitleBar>
 
-            {/* relative: in a small window, a side panel goes over the page */}
-            <div class="relative flex flex-1 flex-row overflow-hidden">
+            <div class="flex flex-1 flex-row overflow-hidden">
                 {/* 1. Hide the Menu if we are in Setup */}
                 <Show when={!isSetup()}>
                     <Menu />

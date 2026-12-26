@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
 import { DotsSixVertical, Broom, Repeat, RepeatOnce, Shuffle, X } from "./icons";
+import SidePanel from "./side-panel";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 import { formatDuration } from "../utils/format";
 import { onActivate } from "../utils/keyboard";
@@ -11,19 +12,6 @@ const inactive = "text-ink-muted hover:text-ink";
 const active = "text-accent";
 
 const PAGE_SIZE = 20; // songs shown at first in each list, and added by "Show more"
-
-const DEFAULT_WIDTH = 360;
-const MIN_WIDTH = 260;
-const MAX_WIDTH = 640;
-const REST_WIDTH = 432; // always left for the menu and the page
-
-const maxWidth = () => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - REST_WIDTH));
-const clampWidth = (width: number) => Math.round(Math.min(maxWidth(), Math.max(MIN_WIDTH, width)));
-
-const loadWidth = () => {
-  const saved = parseFloat(localStorage.getItem("queueWidth") ?? "");
-  return saved >= MIN_WIDTH && saved <= MAX_WIDTH ? saved : DEFAULT_WIDTH;
-};
 
 export default function QueueSidebar() {
   const {
@@ -43,50 +31,6 @@ export default function QueueSidebar() {
     toggleShuffle,
     cycleRepeat,
   } = queueStore;
-
-  // what the user chose. It's shown narrower while the window has no room for it
-  const [width, setWidth] = createSignal(loadWidth());
-  const [isResizing, setIsResizing] = createSignal(false);
-  let sidebar!: HTMLDivElement;
-
-  const saveWidth = () => localStorage.setItem("queueWidth", String(width()));
-
-  const startResize = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
-    if (e.button !== 0) return;
-    e.preventDefault(); // no text selection
-    const handle = e.currentTarget;
-    const startX = e.clientX;
-    const startWidth = sidebar.offsetWidth;
-    handle.setPointerCapture(e.pointerId); // keeps following the mouse outside the handle
-    setIsResizing(true);
-
-    const move = (e: PointerEvent) => {
-      if (e.clientX !== startX) setWidth(clampWidth(startWidth + startX - e.clientX));
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener(
-      "lostpointercapture", // released or cancelled
-      () => {
-        handle.removeEventListener("pointermove", move);
-        setIsResizing(false);
-        saveWidth();
-      },
-      { once: true },
-    );
-  };
-
-  const resizeWithKeys = (e: KeyboardEvent) => {
-    const step = { ArrowLeft: 20, ArrowRight: -20 }[e.key];
-    if (!step) return;
-    e.preventDefault();
-    setWidth(clampWidth(sidebar.offsetWidth + step));
-    saveWidth();
-  };
-
-  const resetWidth = () => {
-    setWidth(DEFAULT_WIDTH);
-    saveWidth();
-  };
 
   // how many songs of each list are shown. The queue itself always has all of them
   const [upcomingShown, setUpcomingShown] = createSignal(PAGE_SIZE);
@@ -120,29 +64,7 @@ export default function QueueSidebar() {
 
   return (
     <Show when={isOpen()}>
-      <div
-        ref={sidebar}
-        class="relative flex flex-col h-full shrink-0 border-l border-line overflow-hidden bg-canvas"
-        style={{ width: `min(${width()}px, max(${MIN_WIDTH}px, 100vw - ${REST_WIDTH}px))` }}
-      >
-        {/* Drag the left edge to resize */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize queue"
-          aria-valuenow={width()}
-          aria-valuemin={MIN_WIDTH}
-          aria-valuemax={MAX_WIDTH}
-          tabIndex={0}
-          title="Drag to resize, double-click to reset"
-          class="absolute inset-y-0 left-0 z-10 w-1.5 border-l-2 cursor-col-resize touch-none transition-colors
-            outline-none hover:border-accent focus-visible:border-accent"
-          classList={{ "border-accent": isResizing(), "border-transparent": !isResizing() }}
-          onPointerDown={startResize}
-          onKeyDown={resizeWithKeys}
-          onDblClick={resetWidth}
-        />
-
+      <SidePanel label="Queue">
         {/* Header */}
         <div class="flex items-center justify-between px-4 py-3 border-b border-line shrink-0">
           <h2 class="text-sm font-semibold text-ink">Queue</h2>
@@ -299,7 +221,7 @@ export default function QueueSidebar() {
             </details>
           </Show>
         </div>
-      </div>
+      </SidePanel>
     </Show>
   );
 }
