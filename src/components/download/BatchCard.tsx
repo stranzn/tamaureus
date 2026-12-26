@@ -110,7 +110,7 @@ export default function BatchCard(props: { batch: Batch }) {
     >
       <li class="rounded-xl border border-line bg-panel">
         {/* stays in view, as the list can be long. -top-5: past the padding of the page */}
-        <div class="sticky -top-5 z-10 flex items-center gap-4 rounded-t-xl border-b border-line bg-panel p-4">
+        <div class="sticky -top-5 z-10 flex flex-wrap items-center gap-4 rounded-t-xl border-b border-line bg-panel p-4">
           <SongCover src={batch().thumbnail} class="size-20 rounded-lg" iconSize={24} />
           <div class="min-w-0 flex-1">
             <h3 class="truncate text-base font-semibold text-ink" title={batch().title}>
@@ -119,10 +119,11 @@ export default function BatchCard(props: { batch: Batch }) {
             <p class="mb-2.5 text-xs text-ink-muted tabular-nums">{progressText()}</p>
             <ProgressBar percent={progress()} />
           </div>
-          <div class="flex shrink-0 items-center gap-1">
+          {/* without the room for it, the button gets a row of its own */}
+          <div class="contents @lg:flex @lg:shrink-0 @lg:items-center @lg:gap-1">
             <Show when={!batch().adding}>
               <button
-                class={primaryButton}
+                class={`${primaryButton} order-last w-full @lg:order-none @lg:w-auto`}
                 title={isPending() ? "The rest is added when it's downloaded" : undefined}
                 onClick={() => ytdlpStore.addAll(batch().id)}
               >

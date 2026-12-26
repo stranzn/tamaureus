@@ -2,6 +2,7 @@ import { createEffect, on, onCleanup, onMount, Show } from "solid-js";
 import { X } from "../icons";
 import { createSongDetails, SongFieldsForm } from "../modals/song-details";
 import { explainError, iconButton, quietButton, smallButton } from "./shared";
+import SidePanel from "../side-panel";
 import SongCover from "./SongCover";
 import { queueStore } from "../../store/queueStore";
 import { ytdlpStore, type DownloadJob } from "../../store/ytdlpStore";
@@ -42,67 +43,65 @@ export default function EditPanel(props: { job: DownloadJob }) {
   );
 
   return (
-    <aside
-      aria-label="Edit song"
-      class="flex h-full w-80 shrink-0 flex-col overflow-y-auto border-l border-line bg-panel px-6 py-5
-        max-lg:absolute max-lg:inset-y-0 max-lg:right-0 max-lg:z-20 max-lg:shadow-2xl"
-    >
-      <div class="flex items-center justify-between">
-        <h2 class="text-base font-semibold text-ink">Edit song</h2>
-        <button class={iconButton} title="Close" aria-label="Close" onClick={close}>
-          <X size={16} />
-        </button>
-      </div>
+    <SidePanel label="Edit song">
+      <div class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-semibold text-ink">Edit song</h2>
+          <button class={iconButton} title="Close" aria-label="Close" onClick={close}>
+            <X size={16} />
+          </button>
+        </div>
 
-      <div class="mt-4 mb-5 flex items-center gap-4">
-        <SongCover
-          src={
-            job().track?.thumbnail_base64
-              ? imageUrl(job().track!.thumbnail_base64!, job().track!.thumbnail_mime)
-              : job().thumbnail
-          }
-          class="size-24 rounded-lg"
-          iconSize={24}
-        />
-        <div class="text-xs text-ink-muted tabular-nums">
-          <p>
-            Song {place() + 1} of {songs().length}
+        <div class="mt-4 mb-5 flex items-center gap-4">
+          <SongCover
+            src={
+              job().track?.thumbnail_base64
+                ? imageUrl(job().track!.thumbnail_base64!, job().track!.thumbnail_mime)
+                : job().thumbnail
+            }
+            class="size-24 rounded-lg"
+            iconSize={24}
+          />
+          <div class="text-xs text-ink-muted tabular-nums">
+            <p>
+              Song {place() + 1} of {songs().length}
+            </p>
+            <p>{formatDuration(job().track?.duration_ms ?? 0)}</p>
+          </div>
+        </div>
+
+        <Show when={job().id} keyed>
+          {(id) => <Fields id={id} job={job()} />}
+        </Show>
+
+        <Show when={job().issue === "failed"}>
+          <p class="mt-4 text-xs text-danger wrap-anywhere">
+            {explainError(job().error ?? "")}
           </p>
-          <p>{formatDuration(job().track?.duration_ms ?? 0)}</p>
+        </Show>
+
+        <div class="mt-5 flex items-center justify-between gap-2 border-t border-line pt-4">
+          <button
+            class={`${quietButton} -ml-3`}
+            onClick={() => {
+              const following = next();
+              const id = job().id;
+              if (following) ytdlpStore.setEditing(following.id);
+              ytdlpStore.discardSong(id);
+            }}
+          >
+            Discard song
+          </button>
+          <button
+            class={smallButton}
+            disabled={!next()}
+            onClick={() => ytdlpStore.setEditing(next()!.id)}
+          >
+            Next song
+          </button>
         </div>
       </div>
-
-      <Show when={job().id} keyed>
-        {(id) => <Fields id={id} job={job()} />}
-      </Show>
-
-      <Show when={job().issue === "failed"}>
-        <p class="mt-4 text-xs text-danger wrap-anywhere">
-          {explainError(job().error ?? "")}
-        </p>
-      </Show>
-
-      <div class="mt-5 flex items-center justify-between gap-2 border-t border-line pt-4">
-        <button
-          class={`${quietButton} -ml-3`}
-          onClick={() => {
-            const following = next();
-            const id = job().id;
-            if (following) ytdlpStore.setEditing(following.id);
-            ytdlpStore.discardSong(id);
-          }}
-        >
-          Discard song
-        </button>
-        <button
-          class={smallButton}
-          disabled={!next()}
-          onClick={() => ytdlpStore.setEditing(next()!.id)}
-        >
-          Next song
-        </button>
-      </div>
-    </aside>
+    </SidePanel>
   );
 }
 

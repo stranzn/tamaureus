@@ -302,7 +302,8 @@ export default function DownloadPage() {
 
       <h1 class="text-2xl font-bold text-ink">Download</h1>
 
-      <div class="max-w-2xl">
+      {/* @container: the edit panel next to the page can leave it little room */}
+      <div class="@container max-w-2xl">
         <Show when={ytdlpStore.state.dependencyError}>
           <p class="mt-4 text-sm text-danger wrap-anywhere">{ytdlpStore.state.dependencyError}</p>
         </Show>
