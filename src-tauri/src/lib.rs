@@ -164,6 +164,7 @@ pub fn run() {
             utils::tag_reader::get_track_metadata,
             utils::read_file_as_base64,
             utils::delete_track_file,
+            utils::get_music_folder,
             // player functions
             player::play_track,
             player::load_track,

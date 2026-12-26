@@ -1,5 +1,6 @@
 import ThemeToggle from "../components/theme-toggle";
 import DeleteFilesToggle from "../components/delete-file-toggle";
+import MusicFolder from "../components/music-folder";
 import SettingSelect from "../components/setting-select";
 import { setZoom, zoom, ZOOM_LEVELS } from "../store/zoomStore";
 
@@ -25,6 +26,7 @@ export default function Settings() {
         />
 
         <h2 class="mt-8 text-base font-semibold text-ink">Library</h2>
+        <MusicFolder />
         <DeleteFilesToggle />
       </div>
     </main>

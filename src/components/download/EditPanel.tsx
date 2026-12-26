@@ -111,6 +111,21 @@ function Fields(props: { id: string; job: DownloadJob }) {
   const details = createSongDetails({
     active: () => true,
     onEdit: (changed) => ytdlpStore.editSong(id, changed),
+    forAll: {
+      label: () => {
+        const { batchId } = props.job;
+        const count = ytdlpStore.sameAlbumSongs(props.job).length;
+        const isDownloading = ytdlpStore
+          .jobsOf(batchId!)
+          .some((j) => j.status === "queued" || j.status === "downloading");
+        // how many of the ones that are still downloading have this album isn't known yet
+        if (isDownloading) return "Do this for all songs with this album";
+        return count > 1 ? `Do this for all ${count} songs with this album` : null;
+      },
+      initial: props.job.edits?.album_id === undefined,
+      onChoose: (albumId, albums, forAll) =>
+        ytdlpStore.answerAlbum(id, albumId, albums, forAll),
+    },
   });
   details.load(ytdlpStore.songOf(props.job));
 
