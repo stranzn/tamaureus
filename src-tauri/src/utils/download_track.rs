@@ -276,7 +276,7 @@ pub(crate) fn sanitize_filename(name: &str) -> String {
 
 // rename, falling back to copy+delete when source and destination are on different
 // drives/filesystems (e.g. app data on C:, music on D:)
-async fn move_file(from: &Path, to: &Path) -> Result<(), String> {
+pub(super) async fn move_file(from: &Path, to: &Path) -> Result<(), String> {
     if tokio::fs::rename(from, to).await.is_ok() {
         return Ok(());
     }
@@ -287,7 +287,7 @@ async fn move_file(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+pub(super) fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {
         return first;

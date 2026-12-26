@@ -15,7 +15,7 @@ export default function SettingSwitch(props: Props) {
       <span class="flex flex-col gap-0.5">
         <span class="text-sm font-medium text-ink">{props.label}</span>
         <Show when={props.description}>
-          <span class="text-xs text-ink-muted">{props.description}</span>
+          <span class="text-xs text-pretty text-ink-muted">{props.description}</span>
         </Show>
       </span>
 
