@@ -4,6 +4,7 @@ import { Books, Headphones, GearSix, DownloadSimple, PushPinSlash } from "./icon
 import { Tooltip } from "@kobalte/core/tooltip";
 import ContextMenu from "./context-menu";
 import PlaylistCover from "./playlist/PlaylistCover";
+import { downloadsWaiting } from "../store/downloadStatus";
 import { loadPlaylists, pinnedPlaylists, setPlaylistPinned } from "../store/playlistStore";
 import type { Playlist } from "../types/library";
 
@@ -61,10 +62,15 @@ export default function Sidebar() {
         <For each={links}>
           {({ href, label, icon: Icon }) => {
             const selected = () => location.pathname === href;
+            const hasNews = () => href === "/download" && !selected() && downloadsWaiting();
             return (
               // wider than the menu, so its left end stays hidden past the window's edge even
               // when slid out
-              <A href={href} class="group block w-36 h-14 -ml-9 shrink-0 outline-none">
+              <A
+                href={href}
+                class="group block w-36 h-14 -ml-9 shrink-0 outline-none"
+                title={hasNews() ? "Downloaded songs are waiting for you" : undefined}
+              >
                 <span
                   class={`flex h-full items-center justify-end gap-2 px-2.5 text-sm font-medium
                     ${tileClass(selected(), slidOutPath() === href)}
@@ -75,7 +81,16 @@ export default function Sidebar() {
                     }`}
                 >
                   {label}
-                  <Icon size={16} class="shrink-0" />
+                  <span class="relative shrink-0">
+                    <Icon size={16} />
+                    <Show when={hasNews()}>
+                      <span
+                        role="img"
+                        aria-label="Downloaded songs are waiting for you"
+                        class="absolute -top-1 -right-1 size-2 rounded-full bg-accent ring-2 ring-canvas"
+                      />
+                    </Show>
+                  </span>
                 </span>
               </A>
             );

@@ -6,6 +6,7 @@ import QueueSidebar from "../components/QueueSidebar";
 import SearchBar from "../components/search-bar";
 import TitleBar from "../components/title-bar";
 import { mountTheme } from "../components/theme-toggle";
+import { sidePanel } from "../store/sidePanelStore";
 import { playerStore } from "../store/playerStore";
 import { onSpace } from "../utils/keyboard";
 import "./index.css";
@@ -28,7 +29,8 @@ const RootLayout: ParentComponent = (props) => {
                 </Show>
             </TitleBar>
 
-            <div class="flex flex-1 flex-row overflow-hidden">
+            {/* relative: in a small window, a side panel goes over the page */}
+            <div class="relative flex flex-1 flex-row overflow-hidden">
                 {/* 1. Hide the Menu if we are in Setup */}
                 <Show when={!isSetup()}>
                     <Menu />
@@ -47,7 +49,9 @@ const RootLayout: ParentComponent = (props) => {
 
                 {/* Queue sidebar — hidden in Setup, renders nothing when closed */}
                 <Show when={!isSetup()}>
-                    <QueueSidebar />
+                    <Show when={sidePanel()} fallback={<QueueSidebar />}>
+                        {(panel) => panel().render()}
+                    </Show>
                 </Show>
             </div>
 
