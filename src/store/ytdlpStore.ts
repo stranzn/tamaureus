@@ -840,11 +840,103 @@ function clearFinished(): void {
   setState("jobs", (jobs) => jobs.filter((j) => j.batchId || !isFinished(j)));
 }
 
-// ---- songs that aren't in the library yet ----
+// ---- the list, for after a restart ----
+
+// not how far a download is, that changes all the time
+const SAVED = [
+  "id", "url", "status", "error", "playlistUrl", "batchId", "position", "title", "artist",
+  "thumbnail", "edits", "issue", "sameTitle",
+] as const satisfies (keyof DownloadJob)[];
+
+const isUnfinished = (job: DownloadJob) =>
+  isPending(job) || job.status === "ready" || job.status === "adding";
+
+// a playlist is saved with all of its songs, so it looks the same afterwards
+function listToSave(): { jobs: Partial<DownloadJob>[]; batches: Batch[] } {
+  const batches = state.batches.filter((b) =>
+    jobsOf(b.id).some((j) => isUnfinished(j) || j.status === "error"),
+  );
+  const ids = new Set(batches.map((b) => b.id));
+  const jobs = state.jobs
+    .filter((j) => (j.batchId ? ids.has(j.batchId) : isUnfinished(j)))
+    .map((j) => ({
+      ...Object.fromEntries(SAVED.map((key) => [key, j[key]])),
+      // the cover is in the file
+      track: j.track && { ...j.track, thumbnail_base64: null, thumbnail_mime: null },
+    }));
+  return { jobs, batches };
+}
+
+// one at a time, and only the latest
+let listWaiting: string | null = null;
+let saving = false;
+async function saveList(list: string): Promise<void> {
+  listWaiting = list;
+  if (saving) return;
+  saving = true;
+  while (listWaiting !== null) {
+    const next = listWaiting;
+    listWaiting = null;
+    await invoke("save_downloads", { list: next }).catch((err) =>
+      console.error("Saving the list of downloads failed:", err),
+    );
+  }
+  saving = false;
+}
+
+function watchList(): void {
+  createRoot(() => {
+    createEffect(() => {
+      const list = listToSave();
+      localStorage.setItem("unfinishedDownloads", String(list.jobs.length > 0));
+      void saveList(JSON.stringify(list));
+    });
+  });
+}
+
+// Brings back the downloads from before the app was closed: the downloaded ones wait for the
+// user again, and the others start again
+async function restoreList(): Promise<void> {
+  try {
+    const { list, files } = await invoke<{
+      list: string | null;
+      files: {
+        job_id: string;
+        file_path: string;
+        thumbnail_base64: string;
+        thumbnail_mime: string;
+      }[];
+    }>("load_downloads");
+    const saved: { jobs: DownloadJob[]; batches: Batch[] } = list
+      ? JSON.parse(list)
+      : { jobs: [], batches: [] };
+
+    const jobs = saved.jobs.map((old): DownloadJob => {
+      const job = { ...newJob(old.url), ...old };
+      if (!isUnfinished(job)) return job;
+      const file = files.find((f) => f.job_id === job.id);
+      if (!job.track || !file) return { ...job, status: "queued", track: null, issue: null };
+      const { job_id: _, ...details } = file;
+      return { ...job, status: "ready", track: { ...job.track, ...details } };
+    });
+    // the user may have added new ones already
+    setState("batches", (all) => [...all, ...saved.batches]);
+    setState("jobs", (all) => [...all, ...jobs]);
+
+    for (const job of jobs) {
+      if (job.batchId && job.status === "ready" && job.issue !== "failed") checkSong(job.id);
+    }
+    pump();
+    watchList();
+  } catch (err) {
+    // and doesn't save: that would replace the list
+    console.error("Loading the list of downloads failed:", err);
+  }
+}
+
+// ---- downloads that aren't finished ----
 
 const isPending = (job: DownloadJob) => job.status === "queued" || job.status === "downloading";
-// they only exist in this list, so closing the app loses them
-const unsaved = () => state.jobs.filter((j) => isPending(j) || j.status === "ready").length;
 
 // nothing more happens until the user does something
 function isWaiting(): boolean {
@@ -856,14 +948,14 @@ function isWaiting(): boolean {
   });
 }
 
-function watchUnsaved(): void {
+function watchUnfinished(): void {
   createRoot(() => {
     createEffect(() => setDownloadsWaiting(isWaiting()));
 
     // the app asks before it quits, see window.rs
     createEffect(() => {
-      invoke("set_unsaved_downloads", { count: unsaved() }).catch((e) =>
-        console.error("Reporting unsaved downloads failed:", e),
+      invoke("set_unfinished_downloads", { count: state.jobs.filter(isPending).length }).catch((e) =>
+        console.error("Reporting unfinished downloads failed:", e),
       );
     });
   });
@@ -877,7 +969,8 @@ async function init(): Promise<void> {
   if (initialized) return;
   initialized = true;
 
-  watchUnsaved();
+  watchUnfinished();
+  void restoreList();
 
   listen<ToolInstallProgress>("tool-install-progress", (event) => {
     if (state.installing) setState("installing", event.payload);
