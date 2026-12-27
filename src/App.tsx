@@ -63,7 +63,7 @@ const AppContent: Component = () => {
   });
 
   return (
-    <div class="window-corners flex h-screen flex-col overflow-hidden bg-canvas">
+    <div class="flex h-screen flex-col overflow-hidden bg-canvas">
       <Show
         fallback={
           <>

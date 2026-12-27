@@ -2,6 +2,7 @@ import { onCleanup, Show, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import ArtBackdrop from "../art-backdrop";
 import { MusicNote } from "../icons";
+import { useDialog } from "../../store/dialogStore";
 import { formatDuration, formatFileSize } from "../../utils/format";
 
 export const cancelButton =
@@ -23,6 +24,7 @@ interface Props extends ParentProps {
 // one song in a window: its cover and file on the left, `children` on the right.
 // For adding a song and for editing one
 export default function SongWindow(props: Props) {
+  useDialog();
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === "Escape") props.onDismiss("escape");
   };
@@ -31,16 +33,17 @@ export default function SongWindow(props: Props) {
 
   return (
     <Portal>
+      {/* top: below the title bar, so the app can still be moved and closed */}
       <div
         onClick={() => props.onDismiss("outside")}
-        class="window-corners fixed inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-md transition-opacity"
+        class="fixed inset-0 top-(--title-bar) z-50 flex items-center justify-center p-4 bg-overlay backdrop-blur-md transition-opacity"
       >
         <div
           onClick={(e) => e.stopPropagation()}
           role="dialog"
           aria-modal="true"
           aria-label={props.title}
-          class="w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto rounded-xl
+          class="w-full max-w-3xl max-h-full overflow-y-auto rounded-xl
             bg-canvas text-ink shadow-2xl border border-line
             md:grid md:grid-cols-[280px_minmax(0,1fr)]
             transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none

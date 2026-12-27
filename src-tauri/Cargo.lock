@@ -4488,7 +4488,6 @@ dependencies = [
  "tauri-plugin-dialog",
  "tokio",
  "trash",
- "windows 0.61.3",
  "zip",
 ]
 

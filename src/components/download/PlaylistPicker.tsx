@@ -4,6 +4,7 @@ import { CircleNotch, X } from "../icons";
 import SettingSwitch from "../setting-switch";
 import SongCover from "./SongCover";
 import { explainError, iconButton, primaryButton, quietButton, smallButton } from "./shared";
+import { useDialog } from "../../store/dialogStore";
 import { playlists } from "../../store/playlistStore";
 import { ytdlpStore, type Listing } from "../../store/ytdlpStore";
 import { formatDuration } from "../../utils/format";
@@ -14,6 +15,7 @@ const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 
 // a window with the songs of a playlist, to pick the ones to download
 export default function PlaylistPicker(props: { listing: Listing }) {
+  useDialog();
   const listing = () => props.listing;
   const entries = () => listing().entries;
 
@@ -55,9 +57,10 @@ export default function PlaylistPicker(props: { listing: Listing }) {
 
   return (
     <Portal>
+      {/* top: below the title bar, so the app can still be moved and closed */}
       <div
         onClick={() => !isChanged() && close()}
-        class="window-corners fixed inset-0 z-50 flex items-center justify-center p-4 bg-overlay backdrop-blur-md"
+        class="fixed inset-0 top-(--title-bar) z-50 flex items-center justify-center p-4 bg-overlay backdrop-blur-md"
       >
         <div
           ref={dialog}

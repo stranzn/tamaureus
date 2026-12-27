@@ -2,15 +2,12 @@
 import { render } from "solid-js/web";
 import { mountTheme } from "./components/theme-toggle";
 import { mountZoom } from "./store/zoomStore";
+import { hideBrowserMenu } from "./utils/context-menu";
 import App from "./App";
 
 mountTheme();
 mountZoom();
-
-// Linux doesn't round windows itself, see "Window corners" in index.css
-if (navigator.userAgent.includes("Linux")) {
-  document.documentElement.classList.add("rounds-window");
-}
+hideBrowserMenu();
 
 // A file dropped on the window would open in place of the app
 const ignoreFiles = (e: DragEvent) => {

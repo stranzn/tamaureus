@@ -4,10 +4,12 @@ import { MagnifyingGlass, X } from "./icons";
 import ThumbCell from "./playlist/ThumbCell";
 import AlbumCover from "./album/AlbumCover";
 import PlaylistCover from "./playlist/PlaylistCover";
+import { hasDialog } from "../store/dialogStore";
 import { loadSongs, songsLoaded } from "../store/libraryStore";
 import { playerStore } from "../store/playerStore";
 import { queueStore } from "../store/queueStore";
 import { searchStore } from "../store/searchStore";
+import { MOD_KEY } from "../utils/platform";
 
 const MAX_SONGS = 4;
 const MAX_ALBUMS = 2;
@@ -132,6 +134,7 @@ export default function SearchBar() {
   const onShortcut = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
+      if (hasDialog()) return;
       input.focus();
       input.select();
     }
@@ -186,7 +189,7 @@ export default function SearchBar() {
         when={query()}
         fallback={
           <span class="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-muted pointer-events-none">
-            Ctrl K
+            {MOD_KEY} K
           </span>
         }
       >
