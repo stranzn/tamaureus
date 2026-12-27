@@ -1,0 +1,182 @@
+// Closing the window, quitting, and what brings the window back
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use tauri::{AppHandle, Manager, State, Window, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+
+#[derive(Default)]
+pub struct Closing {
+    unsaved: AtomicUsize, // downloads that are lost when the app quits
+    asking: AtomicBool,
+    #[cfg(target_os = "macos")]
+    hide_after_fullscreen: AtomicBool,
+}
+
+// the list of downloads is in the frontend, it tells us whenever this changes
+#[tauri::command]
+pub fn set_unsaved_downloads(count: usize, closing: State<'_, Closing>) {
+    closing.unsaved.store(count, Ordering::SeqCst);
+}
+
+pub fn show(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+pub fn quit(app: &AppHandle) {
+    if may_quit(app) {
+        app.exit(0);
+    }
+}
+
+// false = there are unsaved downloads. The user is asked, and it quits if that's fine
+fn may_quit(app: &AppHandle) -> bool {
+    let closing = app.state::<Closing>();
+    let count = closing.unsaved.load(Ordering::SeqCst);
+    if count == 0 {
+        return true;
+    }
+    // tried again while the question is open
+    if closing.asking.swap(true, Ordering::SeqCst) {
+        return false;
+    }
+
+    let text = if count == 1 {
+        "1 download isn't in your library yet. It's lost if you close the app now.".to_string()
+    } else {
+        format!("{count} downloads aren't in your library yet. They're lost if you close the app now.")
+    };
+    let app = app.clone();
+    // not on this thread: macOS waits for our answer on it
+    std::thread::spawn(move || {
+        show(&app);
+        let mut question = app
+            .dialog()
+            .message(text)
+            .title("Close Tamaureus?")
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                "Close anyway".to_string(),
+                "Keep it open".to_string(),
+            ));
+        if let Some(window) = app.get_webview_window("main") {
+            question = question.parent(&window);
+        }
+        let close = question.blocking_show();
+        app.state::<Closing>().asking.store(false, Ordering::SeqCst);
+        if close {
+            app.exit(0);
+        }
+    });
+    false
+}
+
+// Closing the window quits, except on macOS: apps there stay open, and the music goes on
+#[cfg(not(target_os = "macos"))]
+pub fn on_event(window: &Window, event: &WindowEvent) {
+    if let WindowEvent::CloseRequested { api, .. } = event {
+        if !may_quit(window.app_handle()) {
+            api.prevent_close();
+        }
+    }
+}
+
+// asks macOS, as tauri already says no when the animation out of fullscreen starts. The window
+// can't be hidden before that's over
+#[cfg(target_os = "macos")]
+fn fills_screen(window: &Window) -> bool {
+    const FULLSCREEN: usize = 1 << 14; // NSWindowStyleMaskFullScreen
+    let Ok(ns_window) = window.ns_window() else { return false };
+    // SAFETY: it's the window this event is about, and events come on the main thread
+    let style: usize =
+        unsafe { objc2::msg_send![ns_window.cast::<objc2::runtime::AnyObject>(), styleMask] };
+    style & FULLSCREEN != 0
+}
+
+#[cfg(target_os = "macos")]
+pub fn on_event(window: &Window, event: &WindowEvent) {
+    let closing = window.state::<Closing>();
+    match event {
+        WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            // hiding a fullscreen window leaves an empty black screen
+            if window.is_fullscreen().unwrap_or(false) {
+                closing.hide_after_fullscreen.store(true, Ordering::SeqCst);
+                let _ = window.set_fullscreen(false);
+            } else {
+                let _ = window.hide();
+            }
+        }
+        WindowEvent::Resized(_)
+            if closing.hide_after_fullscreen.load(Ordering::SeqCst) && !fills_screen(window) =>
+        {
+            closing.hide_after_fullscreen.store(false, Ordering::SeqCst);
+            let _ = window.hide();
+        }
+        _ => {}
+    }
+}
+
+// the usual menu, and "Settings" in it
+#[cfg(target_os = "macos")]
+pub fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+
+    let menu = Menu::default(app)?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, Some("Cmd+,"))?;
+    if let Some(app_menu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
+        // below "About"
+        app_menu.insert_items(&[&settings, &PredefinedMenuItem::separator(app)?], 2)?;
+    }
+    Ok(menu)
+}
+
+// Cmd+Q, "Quit" in the Dock and logging out don't close the window first, macOS asks the app's
+// delegate whether it's fine. The one of tauri doesn't answer that, so this adds it
+#[cfg(target_os = "macos")]
+pub fn ask_before_quitting(app: &AppHandle) {
+    use objc2::ffi::{class_addMethod, object_getClass};
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{sel, MainThreadMarker};
+    use objc2_app_kit::{NSApplication, NSApplicationTerminateReply};
+    use std::sync::OnceLock;
+
+    static APP: OnceLock<AppHandle> = OnceLock::new();
+
+    extern "C-unwind" fn should_terminate(
+        _this: &AnyObject,
+        _cmd: Sel,
+        _sender: *mut AnyObject,
+    ) -> NSApplicationTerminateReply {
+        match APP.get() {
+            Some(app) if !may_quit(app) => NSApplicationTerminateReply::TerminateCancel,
+            _ => NSApplicationTerminateReply::TerminateNow,
+        }
+    }
+
+    let Some(main_thread) = MainThreadMarker::new() else { return };
+    let ns_app = NSApplication::sharedApplication(main_thread);
+    let Some(delegate) = ns_app.delegate() else { return };
+    let _ = APP.set(app.clone());
+
+    // SAFETY: the function has the arguments and the result that "Q@:@" describes, and the
+    // class of an object that exists is valid
+    unsafe {
+        let class = object_getClass(Retained::as_ptr(&delegate).cast::<AnyObject>());
+        class_addMethod(
+            class as *mut AnyClass,
+            sel!(applicationShouldTerminate:),
+            std::mem::transmute::<
+                extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject) -> NSApplicationTerminateReply,
+                Imp,
+            >(should_terminate),
+            c"Q@:@".as_ptr(),
+        );
+    }
+    // set again, in case it remembers what the delegate can do
+    ns_app.setDelegate(Some(&delegate));
+}

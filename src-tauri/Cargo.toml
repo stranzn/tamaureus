@@ -41,6 +41,16 @@ zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
 trash = "5.4"
 
+# newer versions need a newer tauri
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "~2.3.6"
+tauri-plugin-window-state = "~2.4.1"
+
+# same versions as tauri uses
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+
 [dev-dependencies]
 tokio = { version = "1.40", features = ["macros", "rt"] }
 
