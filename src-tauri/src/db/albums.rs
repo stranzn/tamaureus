@@ -727,7 +727,7 @@ mod tests {
         s.thumbnail_base64 = Some("Y292ZXI=".into());
         let id = lib.add_track(s).await.unwrap();
         let playlist = lib.find_or_create_playlist("Mine").await.unwrap().id;
-        lib.add_to_playlist(playlist, id, 0).await.unwrap();
+        lib.add_to_playlist(playlist, id, Some(0)).await.unwrap();
         // the window doesn't send the cover back
         edit(&lib, id, |t| {
             t.title = "New".into();

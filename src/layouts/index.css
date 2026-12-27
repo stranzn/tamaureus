@@ -309,6 +309,13 @@
   }
 }
 
+/* ─── Focus mode ─────────────────────────────────────────────────────────── */
+/* see store/focusStore.ts */
+.focus-mode,
+.focus-mode * {
+  cursor: none !important;
+}
+
 /* ─── Menu playlists ─────────────────────────────────────────────────────── */
 /* no scrollbar (it would float over the page); the faded ends show there's more */
 .menu-playlists {

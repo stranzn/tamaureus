@@ -270,9 +270,14 @@ mod tests {
         let paused = |s| MediaPlayback::Paused { progress: at(s) };
         let after = Duration::from_secs;
 
-        assert!(is_known(&playing(10), after(3), &playing(13)));
-        assert!(!is_known(&playing(10), after(3), &playing(60))); // seeked
-        assert!(!is_known(&playing(10), after(3), &paused(13)));
+        // shorter than REFRESH on every system
+        let moment = Duration::from_millis(900);
+        assert!(is_known(&playing(10), moment, &playing(11)));
+        assert!(!is_known(&playing(10), moment, &playing(60))); // seeked
+        assert!(!is_known(&playing(10), moment, &paused(11)));
+        // only macOS counts along, the others have to hear it again
+        let later = playing(10 + REFRESH.as_secs());
+        assert_eq!(is_known(&playing(10), REFRESH, &later), cfg!(target_os = "macos"));
         assert!(is_known(&paused(10), after(100), &paused(10)));
         assert!(!is_known(&paused(10), after(1), &paused(30)));
         assert!(!is_known(&paused(10), after(1), &MediaPlayback::Stopped));

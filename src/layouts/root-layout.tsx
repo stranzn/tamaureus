@@ -1,6 +1,7 @@
 import { onCleanup, onMount, ParentComponent, Show } from "solid-js";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { listen } from "@tauri-apps/api/event";
+import FocusBar from "../components/focus-bar";
 import Menu from "../components/menu";
 import Player from "../components/player";
 import QueueSidebar from "../components/QueueSidebar";
@@ -44,16 +45,20 @@ const RootLayout: ParentComponent = (props) => {
     return (
         <div class="h-screen flex flex-col overflow-hidden">
             {/* here and not in App, as the search opens pages and needs the router for it */}
-            <TitleBar>
-                <Show when={!isSetup()}>
-                    <SearchBar />
-                </Show>
-            </TitleBar>
+            <FocusBar side="top" class="relative z-40">
+                <TitleBar>
+                    <Show when={!isSetup()}>
+                        <SearchBar />
+                    </Show>
+                </TitleBar>
+            </FocusBar>
 
             <div class="flex flex-1 flex-row overflow-hidden">
                 {/* 1. Hide the Menu if we are in Setup */}
                 <Show when={!isSetup()}>
-                    <Menu />
+                    <FocusBar side="left" class="relative z-10">
+                        <Menu />
+                    </FocusBar>
                 </Show>
                 
                 {/* relative: the blurred covers of the album and playlist pages fill it */}
@@ -69,17 +74,19 @@ const RootLayout: ParentComponent = (props) => {
 
                 {/* Queue sidebar — hidden in Setup, renders nothing when closed */}
                 <Show when={!isSetup()}>
-                    <Show when={sidePanel()} fallback={<QueueSidebar />}>
-                        {(panel) => panel().render()}
-                    </Show>
+                    <FocusBar side="right">
+                        <Show when={sidePanel()} fallback={<QueueSidebar />}>
+                            {(panel) => panel().render()}
+                        </Show>
+                    </FocusBar>
                 </Show>
             </div>
 
             {/* 3. Hide the Player if we are in Setup */}
             <Show when={!isSetup()}>
-                <div>
+                <FocusBar side="bottom">
                     <Player />
-                </div>
+                </FocusBar>
                 <EditSongWindow />
             </Show>
 

@@ -2,8 +2,12 @@ import { A } from "@solidjs/router";
 import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import ArtBackdrop from "../components/art-backdrop";
+import { CornersIn, CornersOut } from "../components/icons";
+import ListenMenu from "../components/listen/ListenMenu";
 import SeekBar from "../components/listen/SeekBar";
 import UpNext from "../components/listen/UpNext";
+import { focusMode, trackFocusMode } from "../store/focusStore";
+import { isFullscreen, toggleFullscreen } from "../store/fullscreenStore";
 import { playerStore } from "../store/playerStore";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 import type { TrackDetails } from "../types/library";
@@ -17,6 +21,8 @@ const LONG_TITLE = 48; // characters
 export default function Listen() {
   const { currentTrack } = queueStore;
   const { isPlaying } = playerStore;
+
+  trackFocusMode();
 
   let page!: HTMLDivElement;
   // from the page and not the window, as the menu and the queue take up a part of it
@@ -40,9 +46,11 @@ export default function Listen() {
         class="inset-0 mask-[linear-gradient(to_bottom,black_25%,transparent)]"
       />
 
+      <PageButtons />
+
       <Show when={currentTrack()} fallback={<NothingPlaying />}>
         {(track) => (
-          <div class="relative flex min-h-full p-8">
+          <div class="relative flex min-h-full px-8 py-12">
             <div
               class="m-auto flex w-full justify-center"
               classList={{
@@ -76,6 +84,30 @@ export default function Listen() {
           </div>
         )}
       </Show>
+    </div>
+  );
+}
+
+const pageButton = "flex size-9 items-center justify-center text-ink/80 transition-colors hover:text-ink";
+
+// In the top right corner, in the space the page keeps free above the song
+function PageButtons() {
+  return (
+    <div
+      class="absolute top-2 right-3 z-10 flex transition-opacity duration-200 motion-reduce:transition-none"
+      classList={{ "opacity-0": focusMode() }}
+    >
+      <ListenMenu buttonClass={pageButton} />
+      <button
+        class={pageButton}
+        onClick={toggleFullscreen}
+        title={isFullscreen() ? "Exit fullscreen (F11)" : "Fullscreen (F11)"}
+        aria-label={isFullscreen() ? "Exit fullscreen" : "Fullscreen"}
+      >
+        <Show when={isFullscreen()} fallback={<CornersOut size={20} />}>
+          <CornersIn size={20} />
+        </Show>
+      </button>
     </div>
   );
 }

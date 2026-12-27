@@ -54,6 +54,7 @@ function createSearchStore() {
 
   return {
     findAlbums: (text: string) => search(albumEntries(), normalize(text)),
+    findPlaylists: (text: string) => search(playlistEntries(), normalize(text)),
     query,
     setQuery,
     hasQuery: () => normalized() !== "",
@@ -66,4 +67,4 @@ function createSearchStore() {
 }
 
 export const searchStore = createRoot(createSearchStore);
-export const { findAlbums } = searchStore; // for any text, not only what's in the search bar
+export const { findAlbums, findPlaylists } = searchStore; // for any text, not only what's in the search bar

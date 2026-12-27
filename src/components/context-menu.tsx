@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, Show, type Component } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { Trash } from "./icons";
+import { holdFocusMode } from "../store/focusStore";
 
 export interface ContextMenuAction {
   label: string;
@@ -41,6 +42,7 @@ export default function ContextMenu(props: ContextMenuProps) {
   // goes down, as moving the window by its title bar never becomes a click
   createEffect(() => {
     if (!props.show) return;
+    holdFocusMode();
     const closeOutside = (e: MouseEvent) => {
       if (!menu?.contains(e.target as Node)) props.onClose();
     };
