@@ -13,18 +13,6 @@ export default function TitleBar(props: ParentProps) {
   const appWindow = getCurrentWindow();
   const [isMaximized, setIsMaximized] = createSignal(false);
 
-  // paler while another app is in use, as the system's own title bars are
-  const [isFocused, setIsFocused] = createSignal(document.hasFocus());
-  onMount(() => {
-    const update = () => setIsFocused(document.hasFocus());
-    window.addEventListener("focus", update);
-    window.addEventListener("blur", update);
-    onCleanup(() => {
-      window.removeEventListener("focus", update);
-      window.removeEventListener("blur", update);
-    });
-  });
-
   // not on macOS: asking a window without decorations there whether it's maximized resizes it,
   // which would call this again, forever
   if (!isMac) {
@@ -47,10 +35,7 @@ export default function TitleBar(props: ParentProps) {
       <div data-tauri-drag-region class="absolute inset-0" />
 
       {/* App name. The box stays on macOS, it keeps the search in the middle */}
-      <div
-        class="pointer-events-none flex items-center gap-2 pl-3"
-        classList={{ "opacity-50": !isFocused() }}
-      >
+      <div class="pointer-events-none flex items-center gap-2 pl-3">
         <Show when={!isMac}>
           {/* its pale parts need something dark behind them in a light theme */}
           <img
@@ -65,7 +50,7 @@ export default function TitleBar(props: ParentProps) {
       {/* inert: with a window open on top of the page, only moving and closing the app works */}
       <div
         class="relative z-10 empty:pointer-events-none"
-        classList={{ "opacity-50": !isFocused() || hasDialog() }}
+        classList={{ "opacity-50": hasDialog() }}
         inert={hasDialog()}
       >
         {props.children}
@@ -73,7 +58,7 @@ export default function TitleBar(props: ParentProps) {
 
       {/* 2. Our own buttons, macOS has its own. Container with relative positioning and z-10 to sit ON TOP of the drag region */}
       <Show when={!isMac}>
-        <div class="relative z-10 flex h-full justify-self-end" classList={{ "opacity-50": !isFocused() }}>
+        <div class="relative z-10 flex h-full justify-self-end">
           <button
             class={`${windowButton} hover:bg-raised hover:text-ink`}
             onClick={() => appWindow.minimize()}
