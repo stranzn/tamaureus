@@ -3,6 +3,7 @@ import DeleteFilesToggle from "../components/delete-file-toggle";
 import MusicFolder from "../components/music-folder";
 import SettingSelect from "../components/setting-select";
 import { setZoom, zoom, ZOOM_LEVELS } from "../store/zoomStore";
+import { MOD_KEY } from "../utils/platform";
 
 const ZOOM_OPTIONS = ZOOM_LEVELS.map((level) => ({
   value: String(level),
@@ -19,7 +20,7 @@ export default function Settings() {
         <ThemeToggle />
         <SettingSelect
           label="Interface size"
-          description="Also Ctrl and + or -, and Ctrl 0 for 100%. In a small window it only gets as large as fits"
+          description={`Also ${MOD_KEY} and + or -, and ${MOD_KEY} 0 for 100%. In a small window it only gets as large as fits`}
           value={String(zoom())}
           options={ZOOM_OPTIONS}
           onChange={(value) => setZoom(Number(value))}

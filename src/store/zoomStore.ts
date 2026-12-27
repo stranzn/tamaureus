@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isMac } from "../utils/platform";
 
 export const ZOOM_LEVELS = [0.9, 1, 1.1, 1.25, 1.5];
 
@@ -23,6 +24,11 @@ function apply() {
   const next = Math.min(zoom(), fits);
   if (next === shown) return;
   shown = next;
+  // the window buttons of macOS don't change with it, so neither does the title bar around
+  // them. As far as the search still fits in it
+  if (isMac) {
+    document.documentElement.style.setProperty("--title-bar", `max(2.25rem, ${3 / next}rem)`);
+  }
   getCurrentWebview()
     .setZoom(next)
     .catch((err) => console.error("Failed to change the interface size:", err));
@@ -47,7 +53,7 @@ function zoomOut() {
 
 // call once, when the app starts
 async function mountZoom() {
-  // Ctrl and + (also without Shift), - or 0
+  // Ctrl (or Cmd) and + (also without Shift), - or 0
   window.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     if (e.key === "+" || e.key === "=") zoomIn();
