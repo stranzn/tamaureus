@@ -132,7 +132,7 @@ function PlaylistView(props: { id: number }) {
 
       // Fresh playlists (created with default name) start in edit mode
       const isBrandNew =
-        playlist.name === "New Playlist" && tracks.length === 0;
+        /^New Playlist( \d+)?$/.test(playlist.name) && tracks.length === 0;
       if (isBrandNew) {
         await openEditMode(
           playlist.name,
