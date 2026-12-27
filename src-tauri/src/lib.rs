@@ -8,24 +8,35 @@ mod waveform;
 mod window;
 
 use crate::player::AudioPlayer;
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
-use std::str::FromStr;
 use tauri::Manager;
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_window_state::StateFlags;
 
-fn get_db_path(app: &tauri::AppHandle) -> String {
-    let path = app
-        .path()
-        .app_local_data_dir()
-        .expect("Failed to get app data dir")
-        .join("tamaureus.db");
-
-    // Ensure directory exists
-    if let Some(parent) = path.parent() {
-    std::fs::create_dir_all(parent).expect("Failed to create data dir");
+// about something that happened while the app was starting
+fn tell(app: &tauri::AppHandle, title: &str, text: String, kind: MessageDialogKind, quit: bool) {
+    let mut message = app.dialog().message(text).title(title).kind(kind);
+    if let Some(window) = app.get_webview_window("main") {
+        message = message.parent(&window);
     }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        message.blocking_show();
+        if quit {
+            app.exit(1);
+        }
+    });
+}
 
-    format!("sqlite://{}?mode=rwc", path.display())
+async fn open_library(
+    path: &std::path::Path,
+) -> Result<(models::AppState, Option<std::path::PathBuf>), String> {
+    let library = db::open::open_library(path).await?;
+    let queue = playback_queue::AppQueue::load(&library.db).await.map_err(|e| e.to_string())?;
+    let state = models::AppState {
+        db: library.db,
+        queue: std::sync::Arc::new(tokio::sync::Mutex::new(queue)),
+    };
+    Ok((state, library.set_aside))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -73,34 +84,25 @@ pub fn run() {
     builder
         .manage(window::Closing::default())
         .setup(|app| {
-            let db_url = get_db_path(&app.handle());
-
-            let connect_options = SqliteConnectOptions::from_str(&db_url)?
-                .create_if_missing(true) // ← This guarantees file creation
-                .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal);
-
-            let pool = tauri::async_runtime::block_on(
-                SqlitePoolOptions::new()
-                    .max_connections(10)
-                    .connect_with(connect_options),
-            )
-            .expect("Failed to create DB pool");
-
-            // Run migrations
-            // temporarily commenting this out
-            tauri::async_runtime::block_on(sqlx::migrate!().run(&pool))
-                .expect("Failed to run migrations");
-
-            let app_queue = tauri::async_runtime::block_on(
-                crate::playback_queue::AppQueue::load(&pool),
-            )
-            .expect("Failed to load queue");
-
-            let state = models::AppState {
-                db: pool,
-                queue: std::sync::Arc::new(tokio::sync::Mutex::new(app_queue)),
+            let path = app.path().app_local_data_dir()?.join("tamaureus.db");
+            let (state, set_aside) = match tauri::async_runtime::block_on(open_library(&path)) {
+                Ok(library) => library,
+                Err(e) => {
+                    let text = format!("{e}\n\nThe library is in {}", path.display());
+                    let title = "Tamaureus can't open your library";
+                    tell(app.handle(), title, text, MessageDialogKind::Error, true);
+                    return Ok(());
+                }
             };
-
+            if let Some(backup) = set_aside {
+                let text = format!(
+                    "Your library was made by an older version of Tamaureus, and this one can't \
+                     read it. You start with an empty library.\n\nYour songs are still in your \
+                     music folder. The old library is kept in {}",
+                    backup.display()
+                );
+                tell(app.handle(), "New library", text, MessageDialogKind::Info, false);
+            }
             app.manage(state);
 
             #[cfg(target_os = "macos")]

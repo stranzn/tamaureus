@@ -1,5 +1,6 @@
 pub mod albums;
 pub mod artists;
+pub mod open;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use sha2::{Digest, Sha256};
