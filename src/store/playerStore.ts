@@ -3,11 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { message } from "@tauri-apps/plugin-dialog";
 import defaultCover from "../assets/default-cover.gif";
-import { imageUrl } from "../utils/image";
-
-
-const coverUrl = (base64: string | null | undefined, mime: string | null | undefined) =>
-  base64 ? imageUrl(base64, mime) : defaultCover;
+import { coverUrl } from "../utils/image";
 
 // slider position (0-100) to signal strength (0-1). Hearing isn't linear: a quarter of the
 // signal still sounds about half as loud, so a straight conversion is loud right from the
@@ -191,8 +187,7 @@ function createPlayerStore() {
     path: string,
     title: string,
     artist: string,
-    thumbnailBase64: string | null,
-    thumbnailMime: string | null,
+    cover: string | null,
     autoplay = true,
     since = requests, // the requests at the time this song was asked for
   ): Promise<boolean> => {
@@ -213,7 +208,7 @@ function createPlayerStore() {
         setSongTitle(title || "Unknown");
         setArtistName(artist || "");
         setDuration(loaded.duration);
-        setAlbumCover(coverUrl(thumbnailBase64, thumbnailMime));
+        setAlbumCover(coverUrl(cover) ?? defaultCover);
         setCurrentTime(0);
         // otherwise it already shows what the user pressed while this was loading
         if (request === requests) setIsPlaying(loaded.playing);
@@ -247,16 +242,11 @@ function createPlayerStore() {
   };
 
   // the details of the song that's loaded were edited
-  const showEdited = (
-    title: string,
-    artist: string,
-    thumbnailBase64: string | null,
-    thumbnailMime: string | null,
-  ) =>
+  const showEdited = (title: string, artist: string, cover: string | null) =>
     batch(() => {
       setSongTitle(title);
       setArtistName(artist);
-      setAlbumCover(coverUrl(thumbnailBase64, thumbnailMime));
+      setAlbumCover(coverUrl(cover) ?? defaultCover);
       setEdits((n) => n + 1);
     });
 

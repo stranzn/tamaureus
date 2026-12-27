@@ -9,6 +9,7 @@ import { loadSongs, songsLoaded } from "../store/libraryStore";
 import { playerStore } from "../store/playerStore";
 import { queueStore } from "../store/queueStore";
 import { searchStore } from "../store/searchStore";
+import { coverUrl } from "../utils/image";
 import { MOD_KEY } from "../utils/platform";
 
 const MAX_SONGS = 4;
@@ -50,8 +51,7 @@ export default function SearchBar() {
         heading: i === 0 ? "Songs" : undefined,
         cover: () => (
           <ThumbCell
-            thumbnail_base64={track.thumbnail_base64}
-            thumbnail_mime={track.thumbnail_mime}
+            src={coverUrl(track.cover)}
             title={track.title}
           />
         ),
@@ -73,7 +73,7 @@ export default function SearchBar() {
         cover: () => (
           <PlaylistCover
             coverUrl={playlist.cover_url}
-            thumbnails={playlist.thumbnails}
+            covers={playlist.covers}
             class="w-9 h-9 rounded-md shrink-0"
           />
         ),

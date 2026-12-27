@@ -12,13 +12,13 @@ import {
 } from "../icons";
 import PlaylistCover from "./PlaylistCover";
 import ArtBackdrop from "../art-backdrop";
-import { imageUrl } from "../../utils/image";
+import { coverUrl } from "../../utils/image";
 
 interface Props {
   name: string;
   description: string;
   coverAssetUrl: string | null;
-  coverTracks: any[];
+  covers: string[]; // of its songs
   trackCount: number;
   totalDuration: string;
   isEditing: boolean;
@@ -41,13 +41,7 @@ interface Props {
 
 export default function PlaylistHeader(props: Props) {
   // without a cover of its own, the first of the four on it
-  const backdrop = () => {
-    const track = props.coverTracks[0];
-    return (
-      props.coverAssetUrl ??
-      (track ? imageUrl(track.thumbnail_base64, track.thumbnail_mime) : null)
-    );
-  };
+  const backdrop = () => props.coverAssetUrl ?? coverUrl(props.covers[0]);
 
   return (
     <>
@@ -136,9 +130,7 @@ export default function PlaylistHeader(props: Props) {
         >
           <PlaylistCover
             coverUrl={props.coverAssetUrl}
-            thumbnails={props.coverTracks
-              .filter((t) => t.thumbnail_base64)
-              .map((t) => ({ base64: t.thumbnail_base64, mime: t.thumbnail_mime }))}
+            covers={props.covers}
             class="w-full h-full"
           />
 

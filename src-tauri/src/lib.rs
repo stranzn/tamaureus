@@ -1,3 +1,4 @@
+mod covers;
 mod db;
 mod media_controls;
 mod models;
@@ -71,6 +72,7 @@ pub fn run() {
                 .with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED)
                 .build(),
         )
+        .register_asynchronous_uri_scheme_protocol(covers::SCHEME, covers::serve)
         .on_window_event(window::on_event);
 
     #[cfg(target_os = "macos")]

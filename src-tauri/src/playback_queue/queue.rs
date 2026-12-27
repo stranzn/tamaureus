@@ -518,8 +518,7 @@ impl AppQueue {
         tx.commit().await.map_err(|e| e.to_string())
     }
 
-    // `with_items`: include the full song list (only needed when it changed — it carries
-    // cover art, so skipping songs shouldn't resend it)
+    // `with_items`: include the full song list (only needed when it changed)
     pub async fn response(&self, db: &SqlitePool, with_items: bool) -> Result<QueueResponse, String> {
         let items = if with_items {
             Some(
@@ -534,8 +533,7 @@ impl AppQueue {
                         t.duration_ms,
                         COALESCE(NULLIF(t.artist_credit, ''), 'Unknown Artist') AS artist_name,
                         al.title AS album_title,
-                        aw.data AS thumbnail_base64,
-                        aw.mime AS thumbnail_mime
+                        aw.hash AS cover
                     FROM queue_items qi
                     JOIN tracks t ON qi.track_id = t.id
                     LEFT JOIN albums al ON t.album_id = al.id

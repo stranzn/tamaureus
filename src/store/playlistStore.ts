@@ -22,15 +22,12 @@ async function readCover(path: string | null): Promise<string | null> {
 // call after anything that changes a playlist's name, cover or songs
 async function loadPlaylists() {
   try {
-    const rows = await invoke<any[]>("get_playlists_with_previews");
+    const rows = await invoke<Omit<Playlist, "cover_url">[]>("get_playlists_with_previews");
     setPlaylists(
       await Promise.all(
         rows.map(async (p) => ({
           ...p,
           cover_url: await readCover(p.cover_path),
-          thumbnails: [1, 2, 3, 4]
-            .filter((n) => p[`thumb${n}_base64`])
-            .map((n) => ({ base64: p[`thumb${n}_base64`], mime: p[`thumb${n}_mime`] })),
         })),
       ),
     );

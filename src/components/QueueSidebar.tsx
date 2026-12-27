@@ -5,7 +5,7 @@ import { queueStore, type QueueTrack } from "../store/queueStore";
 import { formatDuration } from "../utils/format";
 import { onActivate } from "../utils/keyboard";
 import defaultCover from "../assets/default-cover.gif";
-import { imageUrl } from "../utils/image";
+import { coverUrl } from "../utils/image";
 
 const headerButton = "p-1.5 rounded-md transition-colors";
 const inactive = "text-ink-muted hover:text-ink";
@@ -247,10 +247,7 @@ function TrackRow(props: {
   onClick?: () => void;
   onRemove?: () => void;
 }) {
-  const cover = () =>
-    props.track.thumbnail_base64
-      ? imageUrl(props.track.thumbnail_base64, props.track.thumbnail_mime)
-      : null;
+  const cover = () => coverUrl(props.track.cover);
 
   const mutedText = () => (cover() ? "text-on-cover-tint/80" : "text-ink-muted");
 

@@ -33,8 +33,7 @@ const TRACK_SELECT: &str = "
            t.duration_ms, t.file_format, t.file_size, t.added_at,
            t.artist_credit AS artist_name,
            al.title        AS album_name,
-           aw.data         AS thumbnail_base64,
-           aw.mime         AS thumbnail_mime
+           aw.hash         AS cover
     FROM tracks t
     LEFT JOIN albums   al ON al.id = t.album_id
     LEFT JOIN artworks aw ON aw.id = t.artwork_id";
@@ -143,8 +142,7 @@ async fn track_fields(
         duration_ms: track.duration_ms,
         file_format: track.file_format,
         file_size: track.file_size,
-        thumbnail_base64: track.thumbnail_base64.map(|image| image.0),
-        thumbnail_mime: track.thumbnail_mime,
+        ..Default::default() // the cover, see get_track_fields
     })
 }
 
@@ -239,7 +237,20 @@ impl Database {
     // a song of the library, the way it would be added: the fields that can be edited
     pub async fn get_track_fields(&self, track_id: i64) -> Result<ExtractedTrack, String> {
         let mut conn = self.db.acquire().await.map_err(db_err)?;
-        track_fields(&mut conn, track_id).await
+        let mut track = track_fields(&mut conn, track_id).await?;
+        let cover: Option<(Vec<u8>, String)> = sqlx::query_as(
+            "SELECT aw.data, aw.mime FROM tracks t JOIN artworks aw ON aw.id = t.artwork_id
+             WHERE t.id = ?",
+        )
+        .bind(track_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(db_err)?;
+        if let Some((data, mime)) = cover {
+            track.thumbnail_base64 = Some(STANDARD.encode(data));
+            track.thumbnail_mime = Some(mime);
+        }
+        Ok(track)
     }
 
     // Changes the title, artists and album; the rest of `track` is ignored. Returns the song
@@ -357,28 +368,23 @@ impl Database {
 
     // Fetches the first 4 covers along with each playlist, so the frontend doesn't have to
     pub async fn get_playlists_with_previews(&self) -> Result<Vec<PlaylistPreview>, String> {
-        let thumbs: String = (0..4)
-            .flat_map(|n| [(n, "data", "base64"), (n, "mime", "mime")])
-            .map(|(n, column, name)| {
-                format!(
-                    ", (SELECT aw.{column} FROM playlist_tracks pt
+        sqlx::query_as(
+            "SELECT p.id, p.name, p.description, p.cover_path, p.pin_position,
+                    (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS track_count,
+                    (SELECT json_group_array(hash) FROM (
+                        SELECT aw.hash FROM playlist_tracks pt
                         JOIN tracks t    ON t.id  = pt.track_id
                         JOIN artworks aw ON aw.id = t.artwork_id
                         WHERE pt.playlist_id = p.id
-                        ORDER BY pt.position LIMIT 1 OFFSET {n}) AS thumb{}_{name}",
-                    n + 1
-                )
-            })
-            .collect();
-        let sql = format!(
-            "SELECT p.id, p.name, p.description, p.cover_path, p.pin_position,
-                    (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = p.id) AS track_count
-                    {thumbs}
+                        ORDER BY pt.position LIMIT 4
+                    )) AS covers
              FROM playlists p
              WHERE p.is_system = 0
-             ORDER BY p.name COLLATE NOCASE"
-        );
-        sqlx::query_as(&sql).fetch_all(&self.db).await.map_err(db_err)
+             ORDER BY p.name COLLATE NOCASE",
+        )
+        .fetch_all(&self.db)
+        .await
+        .map_err(db_err)
     }
 
     pub async fn save_playlist(
@@ -793,17 +799,19 @@ mod tests {
         let b = lib.add_track(song("2", "A")).await.unwrap();
         assert_eq!(count(&lib, "artworks").await, 1);
 
-        let cover = Some(STANDARD.encode(b"cover"));
-        let base64 = |image: &Option<crate::models::Image>| image.as_ref().map(|i| i.0.clone());
+        let cover = hex::encode(Sha256::digest(b"cover"));
         let tracks = lib.get_tracks_with_names().await.unwrap();
-        assert_eq!(base64(&tracks[0].thumbnail_base64), cover);
-        assert_eq!(base64(&lib.get_albums().await.unwrap()[0].thumbnail_base64), cover);
+        assert_eq!(tracks[0].cover.as_ref(), Some(&cover));
+        assert_eq!(lib.get_albums().await.unwrap()[0].cover.as_ref(), Some(&cover));
 
         let playlist = lib.save_playlist("P".into(), None, None, vec![b, a]).await.unwrap();
         let previews = lib.get_playlists_with_previews().await.unwrap();
-        assert_eq!(base64(&previews[0].thumb2_base64), cover);
-        assert_eq!(previews[0].thumb2_mime.as_deref(), Some("image/png"));
-        assert!(previews[0].thumb3_base64.is_none());
+        assert_eq!(previews[0].covers, [cover.clone(), cover]);
+        let fields = lib.get_track_fields(a).await.unwrap();
+        assert_eq!(fields.thumbnail_base64, Some(STANDARD.encode(b"cover")));
+        assert_eq!(fields.thumbnail_mime.as_deref(), Some("image/png"));
+        lib.save_playlist("Q".into(), None, None, vec![]).await.unwrap();
+        assert!(lib.get_playlists_with_previews().await.unwrap()[1].covers.is_empty());
         let songs = lib.get_playlist_tracks(playlist).await.unwrap();
         assert_eq!(songs.iter().map(|t| t.id).collect::<Vec<_>>(), [b, a]);
     }

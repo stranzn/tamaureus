@@ -1,22 +1,17 @@
 import { For, Show } from "solid-js";
 import { MusicNote } from "../icons";
-import { imageUrl } from "../../utils/image";
-
-interface Thumb {
-  base64: string;
-  mime: string;
-}
+import { coverUrl } from "../../utils/image";
 
 interface Props {
   coverUrl: string | null;
-  thumbnails: Thumb[];
+  covers: string[]; // of its songs, the first 4 are shown
   class?: string;
 }
 
 export default function PlaylistCover(props: Props) {
-  // Always build exactly 4 slots, fill with thumbs then null for empties
+  // Always build exactly 4 slots, fill with covers then null for empties
   const slots = () => {
-    const filled: (Thumb | null)[] = [...props.thumbnails.slice(0, 4)];
+    const filled: (string | null)[] = props.covers.slice(0, 4);
     while (filled.length < 4) filled.push(null);
     return filled;
   };
@@ -29,11 +24,12 @@ export default function PlaylistCover(props: Props) {
         fallback={
           <div class="grid grid-cols-2 grid-rows-2 w-full h-full">
             <For each={slots()}>
-              {(thumb) => (
+              {(cover) => (
                 <div class="w-full h-full overflow-hidden">
-                  {thumb ? (
+                  {cover ? (
                     <img
-                      src={imageUrl(thumb.base64, thumb.mime)}
+                      src={coverUrl(cover)!}
+                      loading="lazy"
                       class="w-full h-full object-cover"
                     />
                   ) : (

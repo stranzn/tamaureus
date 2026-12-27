@@ -126,11 +126,6 @@ async function showInQueue() {
   await queueStore.syncFromBackend();
   const track = queueStore.currentTrack();
   if (track && track.file_path === playerStore.currentPath()) {
-    playerStore.showEdited(
-      track.title,
-      track.artist_name,
-      track.thumbnail_base64 ?? null,
-      track.thumbnail_mime ?? null,
-    );
+    playerStore.showEdited(track.title, track.artist_name, track.cover);
   }
 }

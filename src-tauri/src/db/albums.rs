@@ -369,8 +369,7 @@ async fn previews(
                 WHERE aa.album_id = al.id
             ), '') AS artist_name,
             (SELECT COUNT(*) FROM tracks WHERE album_id = al.id) AS track_count,
-            aw.data AS thumbnail_base64,
-            aw.mime AS thumbnail_mime
+            aw.hash AS cover
         FROM albums al
         LEFT JOIN artworks aw ON aw.id = (
             SELECT t.artwork_id FROM tracks t
@@ -737,6 +736,6 @@ mod tests {
         .await;
         let songs = lib.get_playlist_tracks(playlist).await.unwrap();
         assert_eq!((songs[0].id, songs[0].title.as_str()), (id, "New"));
-        assert!(songs[0].thumbnail_base64.is_some());
+        assert!(songs[0].cover.is_some());
     }
 }

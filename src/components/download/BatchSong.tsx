@@ -4,6 +4,7 @@ import ThumbCell from "../playlist/ThumbCell";
 import ProgressBar, { explainError, iconButton, smallButton } from "./shared";
 import SongCover from "./SongCover";
 import { ytdlpStore, type DownloadJob } from "../../store/ytdlpStore";
+import { imageUrl } from "../../utils/image";
 
 // a song of a playlist that's being downloaded
 export default function BatchSong(props: { job: DownloadJob }) {
@@ -72,8 +73,7 @@ export default function BatchSong(props: { job: DownloadJob }) {
           fallback={<SongCover src={job().thumbnail} class="size-9 rounded-md" />}
         >
           <ThumbCell
-            thumbnail_base64={job().track!.thumbnail_base64}
-            thumbnail_mime={job().track!.thumbnail_mime}
+            src={imageUrl(job().track!.thumbnail_base64!, job().track!.thumbnail_mime)}
           />
         </Show>
         <span class="min-w-0 flex-1">

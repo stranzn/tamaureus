@@ -8,7 +8,7 @@ import { playerStore } from "../store/playerStore";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 import type { TrackDetails } from "../types/library";
 import defaultCover from "../assets/default-cover.gif";
-import { imageUrl } from "../utils/image";
+import { coverUrl } from "../utils/image";
 
 const STACK_BELOW = 540; // px: narrower than this, the details go below the cover
 const LONG_TITLE = 48; // characters
@@ -28,12 +28,7 @@ export default function Listen() {
     onCleanup(() => observer.disconnect());
   });
 
-  const cover = () => {
-    const track = currentTrack();
-    return track?.thumbnail_base64
-      ? imageUrl(track.thumbnail_base64, track.thumbnail_mime)
-      : null;
-  };
+  const cover = () => coverUrl(currentTrack()?.cover);
 
   // currentTrack is a new object after every change to the queue, this only with a new song
   const songId = createMemo(() => currentTrack()?.queue_item_id);

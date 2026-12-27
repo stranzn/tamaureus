@@ -129,7 +129,7 @@ export default function Sidebar() {
                   >
                     <PlaylistCover
                       coverUrl={playlist.cover_url}
-                      thumbnails={playlist.thumbnails}
+                      covers={playlist.covers}
                       class="w-full h-full"
                     />
                   </Tooltip.Trigger>
