@@ -1,6 +1,6 @@
 import { createMemo, createRoot, createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { playerStore } from "./playerStore";
+import { playerStore, tellUnplayable } from "./playerStore";
 
 // The backend owns the queue; this store mirrors what it returns and never computes
 // positions on its own, so the sidebar always shows exactly what will play.
@@ -73,8 +73,10 @@ function createQueueStore() {
   // Otherwise a double click, or a song ending while the user clicks "next", could
   // interleave two invoke/load sequences and leave the player and sidebar disagreeing.
   let chain: Promise<unknown> = Promise.resolve();
-  const serial = <T>(label: string, task: () => Promise<T>): Promise<T | undefined> => {
-    const run = chain.then(task).catch((e) => {
+  // since: see loadTrack, for the tasks that load a song
+  const serial = <T>(label: string, task: (since: number) => Promise<T>): Promise<T | undefined> => {
+    const since = playerStore.requests();
+    const run = chain.then(() => task(since)).catch((e) => {
       console.error(`Queue: ${label} failed:`, e);
       return undefined;
     });
@@ -82,32 +84,54 @@ function createQueueStore() {
     return run;
   };
 
+  const loadCurrent = (track: QueueTrack, autoplay: boolean, since: number) =>
+    playerStore.loadTrack(
+      track.file_path,
+      track.title,
+      track.artist_name,
+      track.thumbnail_base64 ?? null,
+      track.thumbnail_mime ?? null,
+      autoplay,
+      since,
+    );
+
+  const advance = async (direction: "next" | "previous", auto = false) => {
+    const result = await invoke<AdvanceResponse>("queue_advance", { direction, auto });
+    apply(result.queue);
+    return result;
+  };
+
   // Loads the current song into the player. A file that can't be opened (moved, deleted,
   // corrupt) is skipped instead of silently stopping playback.
-  const playCurrent = async (autoplay: boolean) => {
-    const attempts = Math.max(1, items().length);
-    for (let i = 0; i < attempts; i++) {
+  // picked: the user chose this song, so they hear about it when it's another one
+  const playCurrent = async (
+    autoplay: boolean,
+    since: number,
+    { direction = "next" as "next" | "previous", picked = false } = {},
+  ) => {
+    const failed = new Set<number>();
+    let firstFailed: QueueTrack | undefined;
+
+    while (failed.size < items().length) {
       const track = currentTrack();
       if (!track) break;
 
-      const ok = await playerStore.loadTrack(
-        track.file_path,
-        track.title,
-        track.artist_name,
-        track.thumbnail_base64 ?? null,
-        track.thumbnail_mime ?? null,
-        autoplay,
-      );
-      if (ok) return;
+      if (!failed.has(track.queue_item_id)) {
+        if (await loadCurrent(track, autoplay, since)) {
+          if (firstFailed && picked) tellUnplayable(firstFailed.title);
+          return;
+        }
+        failed.add(track.queue_item_id);
+        firstFailed ??= track;
+      }
 
-      const next = await invoke<AdvanceResponse>("queue_advance", {
-        direction: "next",
-        auto: false,
-      });
-      apply(next.queue);
-      if (next.ended) break;
+      const result = await advance(direction);
+      // nothing before the first song: back to where it came from
+      if (direction === "previous" && currentTrack() === track) direction = "next";
+      if (result.ended) break;
     }
     await playerStore.reset();
+    if (firstFailed) tellUnplayable(firstFailed.title);
   };
 
   const nothingLoaded = () => !playerStore.currentPath();
@@ -118,32 +142,41 @@ function createQueueStore() {
 
   // on startup: show the saved queue and load (but don't start) the song that was playing
   const restoreFromQueue = () =>
-    serial("restore", async () => {
+    serial("restore", async (since) => {
       await call("queue_get");
-      if (currentTrack()) await playCurrent(false);
+      // not another one if this fails: with the songs on a drive that isn't connected yet,
+      // the place in the queue would be lost. See playAgain
+      const track = currentTrack();
+      if (track) await loadCurrent(track, false, since);
+    });
+
+  // play was pressed with nothing in the player
+  const playAgain = () =>
+    serial("play again", async (since) => {
+      if (nothingLoaded() && currentTrack()) await playCurrent(true, since, { picked: true });
     });
 
   // play a list (what's on screen: library view, playlist...) starting at `startIndex`.
   // shuffle: true for a "shuffle play" button; omit to keep the user's shuffle setting
   const playTracks = (trackIds: number[], startIndex = 0, shuffle?: boolean) =>
-    serial("play", async () => {
+    serial("play", async (since) => {
       if (trackIds.length === 0) return;
       await call("queue_play", { trackIds, startIndex, shuffle: shuffle ?? null });
-      await playCurrent(true);
+      await playCurrent(true, since, { picked: true });
     });
 
   const playNext = (trackIds: number[]) =>
-    serial("play next", async () => {
+    serial("play next", async (since) => {
       const wasEmpty = nothingLoaded();
       await call("queue_play_next", { trackIds });
-      if (wasEmpty) await playCurrent(true);
+      if (wasEmpty) await playCurrent(true, since, { picked: true });
     });
 
   const addToQueue = (trackIds: number[]) =>
-    serial("add", async () => {
+    serial("add", async (since) => {
       const wasEmpty = nothingLoaded();
       await call("queue_add", { trackIds });
-      if (wasEmpty) await playCurrent(true);
+      if (wasEmpty) await playCurrent(true, since, { picked: true });
     });
 
   const removeFromQueue = (queueItemId: number) =>
@@ -157,26 +190,22 @@ function createQueueStore() {
   const clearQueue = () => serial("clear", () => call("queue_clear"));
 
   const playAtIndex = (index: number) =>
-    serial("jump", async () => {
+    serial("jump", async (since) => {
       await call("queue_jump", { index });
-      await playCurrent(true);
+      await playCurrent(true, since, { picked: true });
     });
 
   // auto = the song ended by itself (vs. the next button)
   const next = (auto: boolean, isCurrent?: () => boolean) =>
-    serial("next", async () => {
+    serial("next", async (since) => {
       if (items().length === 0 || isCurrent?.() === false) return;
-      const result = await invoke<AdvanceResponse>("queue_advance", {
-        direction: "next",
-        auto,
-      });
-      apply(result.queue);
+      const result = await advance("next", auto);
 
       if (!result.ended) {
-        await playCurrent(true);
+        await playCurrent(true, since);
       } else if (auto) {
         // finished the last song with repeat off: leave it loaded at the start, paused
-        await playCurrent(false);
+        await playCurrent(false, since);
       }
       // "next" pressed on the last song with repeat off: keep playing it
     });
@@ -186,19 +215,15 @@ function createQueueStore() {
   const songEnded = (isCurrent: () => boolean) => next(true, isCurrent);
 
   const skipPrev = () =>
-    serial("previous", async () => {
+    serial("previous", async (since) => {
       if (items().length === 0) return;
       // past the first few seconds, "previous" restarts the current song
       if (playerStore.currentTime() > 3) {
         await playerStore.seek(0);
         return;
       }
-      const result = await invoke<AdvanceResponse>("queue_advance", {
-        direction: "previous",
-        auto: false,
-      });
-      apply(result.queue);
-      await playCurrent(true);
+      await advance("previous");
+      await playCurrent(true, since, { direction: "previous" });
     });
 
   const cycleRepeat = () =>
@@ -214,9 +239,9 @@ function createQueueStore() {
   // after a track was deleted from the library (the backend already removed it from the
   // queue). currentRemoved: it was the song playing, so load whatever replaced it
   const handleTrackDeleted = (currentRemoved: boolean) =>
-    serial("library delete", async () => {
+    serial("library delete", async (since) => {
       await call("queue_get");
-      if (currentRemoved) await playCurrent(playerStore.isPlaying());
+      if (currentRemoved) await playCurrent(playerStore.isPlaying(), since);
     });
 
   return {
@@ -234,6 +259,7 @@ function createQueueStore() {
     setIsOpen,
     syncFromBackend,
     restoreFromQueue,
+    playAgain,
     playTracks,
     playNext,
     addToQueue,

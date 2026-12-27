@@ -15,7 +15,7 @@ const Volume: Component<VolumeProps> = (props) => {
       <button
         onClick={props.onToggleMute}
         class="p-2 rounded-md text-ink-muted hover:text-ink hover:bg-raised transition-colors"
-        aria-label={props.isMuted ? 'Unmute' : 'Mute'}
+        aria-label={props.isMuted || props.volume[0] === 0 ? 'Unmute' : 'Mute'}
       >
         {props.isMuted || props.volume[0] === 0 ? <SpeakerX size={16} /> : <SpeakerHigh size={16} />}
       </button>
@@ -34,6 +34,7 @@ const Volume: Component<VolumeProps> = (props) => {
           </div>
         </Slider.Track>
         <Slider.Thumb
+          aria-label="Volume"
           class="block w-3 h-3 rounded-full bg-ink shadow-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity focus:outline-none"
         />
       </Slider.Root>

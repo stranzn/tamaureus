@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
+import { batch, createSignal, createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { message } from "@tauri-apps/plugin-dialog";
@@ -29,6 +29,13 @@ function tellNoOutput() {
   });
 }
 
+export function tellUnplayable(title: string) {
+  void message("Its file may have been moved, deleted or damaged.", {
+    title: `"${title}" can't be played`,
+    kind: "warning",
+  });
+}
+
 function createPlayerStore() {
   // ── Core playback state ────────────────────────────────────────────────
   const [isPlaying, setIsPlaying] = createSignal(false);
@@ -44,15 +51,34 @@ function createPlayerStore() {
   // ── Other UI state ─────────────────────────────────────────────────────
   const [volume, setVolume] = createSignal([savedVolume()]);
   const [isMuted, setIsMuted] = createSignal(false);
+  let audibleVolume = savedVolume() || 50; // the last one above 0, for unmuting
+  let volumeTimer: number | undefined;
 
   const [songTitle, setSongTitle] = createSignal("Nothing playing");
   const [artistName, setArtistName] = createSignal("");
   const [albumCover, setAlbumCover] = createSignal(defaultCover);
+  const [edits, setEdits] = createSignal(0); // how often the details of the song were edited
 
   // Goes up with every load and seek, here and in the backend, so late updates from before
   // that are ignored
   let localVersion = 0;
   let loadedVersion = -1; // of the song that's loaded
+
+  // One at a time, in this order: the backend runs some commands next to each other, so a
+  // quick "pause" could overtake the "play" before it. isWanted: asked when it's its turn
+  let lastSent: Promise<unknown> = Promise.resolve();
+  const send = <T>(command: string, args?: Record<string, unknown>, isWanted = () => true) => {
+    const sent = lastSent.then(() =>
+      isWanted() ? invoke<T>(command, args) : (undefined as T),
+    );
+    lastSent = sent.catch(() => {});
+    return sent;
+  };
+
+  // How often the user asked to play or pause, and which one it was the last time. When that
+  // happens while another song is being loaded, it's meant for that one
+  let requests = 0;
+  let shouldPlay = false;
 
   // Backend position listener
   const setupListener = async () => {
@@ -86,7 +112,9 @@ function createPlayerStore() {
 
   // the audio output is gone: unplugged, and there's no other one
   const setupInterruptedListener = async () => {
-    const unlisten = await listen<null>("playback_interrupted", () => setIsPlaying(false));
+    const unlisten = await listen<number>("playback_interrupted", ({ payload: version }) => {
+      if (version >= localVersion) setIsPlaying(false);
+    });
     onCleanup(() => unlisten());
   };
 
@@ -94,7 +122,7 @@ function createPlayerStore() {
   const setupMediaControls = async () => {
     const unlisten = await listen<[string, number]>("media_control", ({ payload }) => {
       const [action, seconds] = payload;
-      const limit = (time: number) => Math.max(0, Math.min(time, duration()));
+      const limit = (time: number) => Math.max(0, Math.min(time, duration() || Infinity));
 
       if (action === "play" && !isPlaying()) togglePlay();
       else if (action === "pause" && isPlaying()) togglePlay();
@@ -109,7 +137,7 @@ function createPlayerStore() {
 
   // tells the system which song it is, also after its details were edited
   createEffect(
-    on([currentPath, songTitle, artistName, albumCover], ([path]) => {
+    on([currentPath, edits], ([path]) => {
       if (!path) return;
       invoke("set_now_playing", { path }).catch((e) =>
         console.error("Updating the media controls failed:", e),
@@ -129,21 +157,32 @@ function createPlayerStore() {
 
   // ── Actions ─────────────────────────────────────────────────────────────
 
-  const togglePlay = async () => {
+  // Shown right away and not only once it's done, so pressing it again always does the opposite
+  const setPlayback = async (play: boolean) => {
     if (!currentPath()) return;
-    const shouldPlay = !isPlaying();
+    const request = ++requests;
+    shouldPlay = play;
+    setIsPlaying(play);
 
     try {
-      if (shouldPlay) {
-        await invoke("resume");
-      } else {
-        await invoke("pause");
-      }
-      setIsPlaying(shouldPlay);
+      await send(play ? "resume" : "pause");
     } catch (e) {
-      console.error("Playback toggle failed:", e);
+      console.error(`${play ? "Playing" : "Pausing"} failed:`, e);
+      if (request !== requests) return;
+      setIsPlaying(false);
       if (e === NO_OUTPUT) tellNoOutput();
+      else tellUnplayable(songTitle());
     }
+  };
+
+  const pauseAudio = () => setPlayback(false);
+  const resumeAudio = () => setPlayback(true);
+
+  const togglePlay = async () => {
+    if (currentPath()) return setPlayback(!isPlaying());
+    // the song of the queue couldn't be loaded before, maybe it can now
+    const { queueStore } = await import("./queueStore");
+    await queueStore.playAgain();
   };
 
   // loads a song into the audio engine; `autoplay` false = load it paused (e.g. on startup).
@@ -155,24 +194,30 @@ function createPlayerStore() {
     thumbnailBase64: string | null,
     thumbnailMime: string | null,
     autoplay = true,
+    since = requests, // the requests at the time this song was asked for
   ): Promise<boolean> => {
+    const request = requests;
+    if (request !== since && !shouldPlay) autoplay = false; // paused in the meantime
+
     try {
       // playing: false when there's no audio output, the song is ready for when there is
-      const loaded = await invoke<{ duration: number; playing: boolean; version: number }>(
+      const loaded = await send<{ duration: number; playing: boolean; version: number }>(
         autoplay ? "play_track" : "load_track",
         { path },
       );
 
-      localVersion = loadedVersion = loaded.version;
-      cancelDrag();
-
-      setCurrentPath(path);
-      setSongTitle(title || "Unknown");
-      setArtistName(artist || "");
-      setDuration(loaded.duration);
-      setAlbumCover(coverUrl(thumbnailBase64, thumbnailMime));
-      setCurrentTime(0);
-      setIsPlaying(loaded.playing);
+      batch(() => {
+        localVersion = loadedVersion = loaded.version;
+        cancelDrag();
+        setCurrentPath(path);
+        setSongTitle(title || "Unknown");
+        setArtistName(artist || "");
+        setDuration(loaded.duration);
+        setAlbumCover(coverUrl(thumbnailBase64, thumbnailMime));
+        setCurrentTime(0);
+        // otherwise it already shows what the user pressed while this was loading
+        if (request === requests) setIsPlaying(loaded.playing);
+      });
       if (autoplay && !loaded.playing) tellNoOutput();
       return true;
     } catch (e) {
@@ -181,59 +226,55 @@ function createPlayerStore() {
     }
   };
 
-  const loadAndPlay = (
-    path: string,
+  // nothing left to play: silence the engine and clear the now-playing bar
+  const reset = async () => {
+    try {
+      await send("stop_track");
+    } catch (e) {
+      console.error("Stop failed:", e);
+    }
+    batch(() => {
+      loadedVersion = -1;
+      cancelDrag();
+      setCurrentPath(null);
+      setSongTitle("Nothing playing");
+      setArtistName("");
+      setAlbumCover(defaultCover);
+      setDuration(0);
+      setCurrentTime(0);
+      setIsPlaying(false);
+    });
+  };
+
+  // the details of the song that's loaded were edited
+  const showEdited = (
     title: string,
     artist: string,
     thumbnailBase64: string | null,
     thumbnailMime: string | null,
-  ) => loadTrack(path, title, artist, thumbnailBase64, thumbnailMime, true);
-
-  // nothing left to play: silence the engine and clear the now-playing bar
-  const reset = async () => {
-    try {
-      await invoke("stop_track");
-    } catch (e) {
-      console.error("Stop failed:", e);
-    }
-    loadedVersion = -1;
-    cancelDrag();
-    setCurrentPath(null);
-    setSongTitle("Nothing playing");
-    setArtistName("");
-    setAlbumCover(defaultCover);
-    setDuration(0);
-    setCurrentTime(0);
-    setIsPlaying(false);
-  };
-
-  const pauseAudio = async () => {
-    try {
-      await invoke("pause");
-      setIsPlaying(false);
-    } catch (e) {
-      console.error("Pause failed:", e);
-    }
-  };
-
-  const resumeAudio = async () => {
-    try {
-      await invoke("resume");
-      setIsPlaying(true);
-    } catch (e) {
-      console.error("Resume failed:", e);
-      if (e === NO_OUTPUT) tellNoOutput();
-    }
-  };
+  ) =>
+    batch(() => {
+      setSongTitle(title);
+      setArtistName(artist);
+      setAlbumCover(coverUrl(thumbnailBase64, thumbnailMime));
+      setEdits((n) => n + 1);
+    });
 
   const setVolumeLevel = async (val: number[]) => {
     setVolume(val);
     localStorage.setItem("volume", String(val[0]));
-    if (val[0] > 0) setIsMuted(false);
+    clearTimeout(volumeTimer);
+    if (val[0] > 0) {
+      setIsMuted(false);
+      // where it stays, and not everything that's passed on the way down to 0
+      volumeTimer = window.setTimeout(() => (audibleVolume = val[0]), 500);
+    }
     await applyVolume();
   };
 
   const toggleMute = async () => {
+    // turned down to 0 is as silent as muted, so this makes it audible again
+    if (volume()[0] === 0) return setVolumeLevel([audibleVolume]);
     setIsMuted(!isMuted());
     await applyVolume();
   };
@@ -256,36 +297,22 @@ function createPlayerStore() {
     setIsDragging(false);
   };
 
-  // Called when user releases the slider (commit)
-  const commitSeek = async (seconds: number) => {
-    if (!currentPath()) return;
-
-    setPreviewTime(null); // stop preview → show real time again
-    setIsDragging(false);
-
-    // Immediately increment version so stale backend messages are ignored
-    localVersion++;
-    setCurrentTime(seconds);
-
-    try {
-      await invoke("seek_track", { seconds });
-    } catch (err) {
-      console.error("Seek failed:", err);
-    }
-  };
-
-  // For programmatic seeking (keyboard, buttons, etc) — no preview needed
   const seek = async (seconds: number) => {
     if (!currentPath()) return;
 
+    // Immediately increment version so stale backend messages are ignored
     localVersion++;
-    setCurrentTime(seconds);
-    setPreviewTime(null);
+    batch(() => {
+      cancelDrag();
+      setCurrentTime(seconds);
+    });
 
+    const song = loadedVersion;
     try {
-      await invoke("seek_track", { seconds });
+      // another song may be loading, this isn't meant for that one
+      await send("seek_track", { seconds }, () => song === loadedVersion);
     } catch (err) {
-      console.error("Programmatic seek failed:", err);
+      console.error("Seek failed:", err);
     }
   };
 
@@ -303,26 +330,18 @@ function createPlayerStore() {
     currentPath,
     isDragging,
 
-    // setters
-    setCurrentPath,
-    setSongTitle,
-    setArtistName,
-    setAlbumCover,
-    setDuration,
-    setIsPlaying,
-
     // Actions
     setIsDragging,
     togglePlay,
     setVolumeLevel,
     toggleMute,
     previewSeek,
-    commitSeek,
     cancelDrag,
     seek,
     loadTrack,
-    loadAndPlay,
     reset,
+    showEdited,
+    requests: () => requests,
     pauseAudio,
     resumeAudio,
     skip,

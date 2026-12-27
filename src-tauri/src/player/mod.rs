@@ -1,6 +1,6 @@
 mod engine;
 
-use engine::{Engine, Event, Loaded};
+use engine::{catch, Engine, Event, Loaded};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::Duration;
@@ -16,15 +16,6 @@ pub enum AudioCommand {
     Stop,
     SetVolume(f32),
     Seek(f32),
-    GetPosition(Sender<f32>),
-    GetState(Sender<PlaybackState>),
-}
-
-#[derive(Clone, Copy, serde::Serialize)]
-pub struct PlaybackState {
-    pub is_paused: bool,
-    pub is_empty: bool,
-    pub volume: f32,
 }
 
 pub struct AudioPlayer {
@@ -47,35 +38,38 @@ fn start_audio_thread(app_handle: AppHandle) -> Sender<AudioCommand> {
                 Err(RecvTimeoutError::Timeout) => None,
                 Err(RecvTimeoutError::Disconnected) => return,
             };
-            for command in first.into_iter().chain(rx.try_iter()) {
-                // before every command: one that uses an output that's gone would never finish
-                engine.check_output();
-                match command {
-                    AudioCommand::Load(path, autoplay, reply) => {
-                        let _ = reply.send(engine.load(path, autoplay));
-                    }
-                    AudioCommand::Pause => engine.pause(),
-                    AudioCommand::Resume(reply) => {
-                        let _ = reply.send(engine.resume());
-                    }
-                    AudioCommand::Stop => engine.stop(),
-                    AudioCommand::SetVolume(volume) => engine.set_volume(volume),
-                    AudioCommand::Seek(seconds) => engine.seek(seconds),
-                    AudioCommand::GetPosition(reply) => {
-                        let _ = reply.send(engine.position().as_secs_f32());
-                    }
-                    AudioCommand::GetState(reply) => {
-                        let _ = reply.send(engine.state());
+            // a crash, for example in the audio library, shouldn't end this thread
+            let event = catch(|| {
+                for command in first.into_iter().chain(rx.try_iter()) {
+                    // before every command: one that uses an output that's gone would never finish
+                    engine.check_output();
+                    match command {
+                        AudioCommand::Load(path, autoplay, reply) => {
+                            let _ = reply.send(engine.load(path, autoplay));
+                        }
+                        AudioCommand::Pause => engine.pause(),
+                        AudioCommand::Resume(reply) => {
+                            let _ = reply.send(engine.resume());
+                        }
+                        AudioCommand::Stop => engine.stop(),
+                        AudioCommand::SetVolume(volume) => engine.set_volume(volume),
+                        AudioCommand::Seek(seconds) => engine.seek(seconds),
                     }
                 }
+                engine.tick()
+            });
+            if event.is_none() {
+                engine.recover();
             }
 
-            let _ = match engine.tick() {
+            let _ = match event.flatten() {
                 Some(Event::Position(seconds, version)) => {
                     app_handle.emit("audio_position", (seconds, version))
                 }
                 Some(Event::Ended(version)) => app_handle.emit("track_ended", version),
-                Some(Event::Interrupted) => app_handle.emit("playback_interrupted", ()),
+                Some(Event::Interrupted(version)) => {
+                    app_handle.emit("playback_interrupted", version)
+                }
                 None => Ok(()),
             };
             app_handle.state::<NowPlaying>().update(&app_handle, engine.playback());
@@ -140,18 +134,4 @@ pub fn set_volume(volume: f32, player: State<'_, AudioPlayer>) {
 #[tauri::command]
 pub fn seek_track(seconds: f32, player: State<'_, AudioPlayer>) {
     let _ = player.tx.send(AudioCommand::Seek(seconds));
-}
-
-#[tauri::command(async)]
-pub fn get_position(player: State<'_, AudioPlayer>) -> f32 {
-    player.ask(AudioCommand::GetPosition).unwrap_or(0.0)
-}
-
-#[tauri::command(async)]
-pub fn get_playback_state(player: State<'_, AudioPlayer>) -> PlaybackState {
-    player.ask(AudioCommand::GetState).unwrap_or(PlaybackState {
-        is_paused: true,
-        is_empty: true,
-        volume: 0.0,
-    })
 }
