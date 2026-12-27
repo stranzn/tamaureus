@@ -6,6 +6,9 @@
 //   2. confirm_track_import: write the (possibly edited) tags into the file, move it into
 //      the music folder and insert it into the database
 //      ...or discard_pending_download if the user backs out.
+//
+// The list of downloads is kept in <app_local_data_dir>/downloads.json, so closing the app in
+// between doesn't lose anything.
 
 use base64::{engine::general_purpose, Engine as _};
 use lofty::prelude::{AudioFile, TaggedFileExt};
@@ -101,6 +104,26 @@ fn pending_dir(app: &AppHandle) -> Result<PathBuf, String> {
 // scratch space for running yt-dlp jobs
 fn jobs_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(local_data_dir(app)?.join("yt-dlp-tmp"))
+}
+
+// The list of downloads. The frontend writes it, and only it knows what's in it, see
+// ytdlpStore.ts
+fn list_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(local_data_dir(app)?.join("downloads.json"))
+}
+
+// None = there never was one
+async fn read_list(app: &AppHandle) -> Result<Option<String>, String> {
+    match tokio::fs::read_to_string(list_path(app)?).await {
+        Ok(list) => Ok(Some(list)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("could not read the list of downloads: {e}")),
+    }
+}
+
+// a downloaded file is named after its job
+fn job_of(file: &Path) -> Option<&str> {
+    file.file_stem().and_then(|stem| stem.to_str())
 }
 
 // falls back to <app data>/library if the user hasn't set a music dir in settings yet
@@ -342,6 +365,10 @@ fn read_file_details(path: &Path) -> (Option<(String, String)>, Option<i64>) {
         });
 
     (picture, duration)
+}
+
+fn default_cover() -> (String, String) {
+    (general_purpose::STANDARD.encode(DEFAULT_COVER), "image/png".to_string())
 }
 
 // ---- yt-dlp invocation ----
@@ -677,12 +704,7 @@ pub async fn download_song(
         .or(file_duration)
         .unwrap_or(0);
 
-    let (thumbnail_base64, thumbnail_mime) = picture.unwrap_or_else(|| {
-        (
-            general_purpose::STANDARD.encode(DEFAULT_COVER),
-            "image/png".to_string(),
-        )
-    });
+    let (thumbnail_base64, thumbnail_mime) = picture.unwrap_or_else(default_cover);
 
     Ok(ExtractedTrack {
         file_path: staged_path.to_string_lossy().to_string(),
@@ -801,8 +823,63 @@ pub async fn discard_pending_download(app: AppHandle, file_path: String) -> Resu
     }
 }
 
-// startup cleanup: no yt-dlp job survives a restart, and anything left in pending-imports
-// for over 24h was abandoned (app closed between download and confirm, crash, etc.)
+// ---- the list of downloads, for after a restart ----
+
+#[derive(Debug, Serialize)]
+pub struct PendingFile {
+    job_id: String,
+    file_path: String,
+    // not in the list, as it's large and in the file anyway
+    thumbnail_base64: String,
+    thumbnail_mime: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SavedDownloads {
+    list: Option<String>,
+    files: Vec<PendingFile>, // the downloaded songs of the list that are still there
+}
+
+fn pending_files(dir: &Path, list: &str) -> Vec<PendingFile> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let path = entry.path();
+            let job_id = job_of(&path).filter(|id| list.contains(id))?.to_string();
+            let (picture, _) = read_file_details(&path);
+            let (thumbnail_base64, thumbnail_mime) = picture.unwrap_or_else(default_cover);
+            let file_path = path.to_string_lossy().to_string();
+            Some(PendingFile { job_id, file_path, thumbnail_base64, thumbnail_mime })
+        })
+        .collect()
+}
+
+#[tauri::command]
+pub async fn load_downloads(app: AppHandle) -> Result<SavedDownloads, String> {
+    let Some(list) = read_list(&app).await? else {
+        return Ok(SavedDownloads { list: None, files: Vec::new() });
+    };
+    let dir = pending_dir(&app)?;
+    tokio::task::spawn_blocking(move || SavedDownloads {
+        files: pending_files(&dir, &list),
+        list: Some(list),
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn save_downloads(app: AppHandle, list: String) -> Result<(), String> {
+    let path = list_path(&app)?;
+    // not directly: when the app is closed halfway, the old list is still there
+    let new = path.with_extension("json.new");
+    tokio::fs::write(&new, list).await.map_err(|e| e.to_string())?;
+    tokio::fs::rename(&new, &path).await.map_err(|e| e.to_string())
+}
+
+// startup cleanup: no yt-dlp job survives a restart, and a file in pending-imports that isn't
+// in the list of downloads can't be added anymore. Only after 24h, in case the list is behind
 pub async fn cleanup_download_dirs(app: &AppHandle) -> Result<(), String> {
     let jobs = jobs_dir(app)?;
     if jobs.exists() {
@@ -814,10 +891,17 @@ pub async fn cleanup_download_dirs(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
 
-    let cutoff = SystemTime::now() - Duration::from_secs(24 * 60 * 60);
-    let mut entries = tokio::fs::read_dir(&dir).await.map_err(|e| e.to_string())?;
+    let list = read_list(app).await?.unwrap_or_default();
+    remove_abandoned(&dir, &list, SystemTime::now() - Duration::from_secs(24 * 60 * 60)).await
+}
+
+async fn remove_abandoned(dir: &Path, list: &str, cutoff: SystemTime) -> Result<(), String> {
+    let mut entries = tokio::fs::read_dir(dir).await.map_err(|e| e.to_string())?;
 
     while let Some(entry) = entries.next_entry().await.map_err(|e| e.to_string())? {
+        if job_of(&entry.path()).is_some_and(|id| list.contains(id)) {
+            continue;
+        }
         if let Ok(modified) = entry.metadata().await.and_then(|m| m.modified()) {
             if modified < cutoff {
                 let _ = tokio::fs::remove_file(entry.path()).await;
@@ -977,6 +1061,28 @@ mod tests {
         assert!(read_file_details(&copy).0.is_some());
 
         let _ = std::fs::remove_file(&copy);
+    }
+
+    #[tokio::test]
+    async fn downloads_in_the_list_are_kept_and_found_again() {
+        let dir = std::env::temp_dir().join(format!("tamaureus-pending-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["listed-1.mp3", "gone-2.mp3"] {
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let list = r#"{"jobs":[{"id":"listed-1"},{"id":"not-downloaded-3"}]}"#;
+
+        // both are older than this
+        let later = SystemTime::now() + Duration::from_secs(60);
+        remove_abandoned(&dir, list, later).await.unwrap();
+        assert!(!dir.join("gone-2.mp3").exists());
+
+        let files = pending_files(&dir, list);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].job_id, "listed-1");
+        assert_eq!(files[0].file_path, dir.join("listed-1.mp3").to_string_lossy());
+        assert_eq!(files[0].thumbnail_mime, "image/png"); // the default one
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

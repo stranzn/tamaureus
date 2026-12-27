@@ -6,7 +6,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[derive(Default)]
 pub struct Closing {
-    unsaved: AtomicUsize, // downloads that are lost when the app quits
+    unfinished: AtomicUsize, // downloads that stop when the app quits
     asking: AtomicBool,
     #[cfg(target_os = "macos")]
     hide_after_fullscreen: AtomicBool,
@@ -14,8 +14,8 @@ pub struct Closing {
 
 // the list of downloads is in the frontend, it tells us whenever this changes
 #[tauri::command]
-pub fn set_unsaved_downloads(count: usize, closing: State<'_, Closing>) {
-    closing.unsaved.store(count, Ordering::SeqCst);
+pub fn set_unfinished_downloads(count: usize, closing: State<'_, Closing>) {
+    closing.unfinished.store(count, Ordering::SeqCst);
 }
 
 pub fn show(app: &AppHandle) {
@@ -32,10 +32,10 @@ pub fn quit(app: &AppHandle) {
     }
 }
 
-// false = there are unsaved downloads. The user is asked, and it quits if that's fine
+// false = there are unfinished downloads. The user is asked, and it quits if that's fine
 fn may_quit(app: &AppHandle) -> bool {
     let closing = app.state::<Closing>();
-    let count = closing.unsaved.load(Ordering::SeqCst);
+    let count = closing.unfinished.load(Ordering::SeqCst);
     if count == 0 {
         return true;
     }
@@ -45,9 +45,9 @@ fn may_quit(app: &AppHandle) -> bool {
     }
 
     let text = if count == 1 {
-        "1 download isn't in your library yet. It's lost if you close the app now.".to_string()
+        "1 download isn't finished. It starts again the next time you open the Download page.".to_string()
     } else {
-        format!("{count} downloads aren't in your library yet. They're lost if you close the app now.")
+        format!("{count} downloads aren't finished. They start again the next time you open the Download page.")
     };
     let app = app.clone();
     // not on this thread: macOS waits for our answer on it

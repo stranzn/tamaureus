@@ -181,7 +181,7 @@ pub fn run() {
             utils::read_file_as_base64,
             utils::delete_track_file,
             utils::get_music_folder,
-            window::set_unsaved_downloads,
+            window::set_unfinished_downloads,
             media_controls::set_now_playing,
             // player functions
             player::play_track,
@@ -200,6 +200,8 @@ pub fn run() {
             utils::download_track::cancel_song_download,
             utils::download_track::confirm_track_import,
             utils::download_track::discard_pending_download,
+            utils::download_track::load_downloads,
+            utils::download_track::save_downloads,
         ])
         .build(context)
         .expect("error running tauri application")
