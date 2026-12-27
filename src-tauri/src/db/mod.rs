@@ -414,6 +414,7 @@ impl Database {
         .map_err(db_err)
     }
 
+    // when there's already one with this name, it gets a number: "New Playlist 2"
     pub async fn save_playlist(
         &self,
         name: String,
@@ -421,7 +422,15 @@ impl Database {
         cover_path: Option<String>,
         track_ids: Vec<i64>,
     ) -> Result<i64, String> {
-        let mut tx = self.db.begin().await.map_err(db_err)?;
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
+        let taken: Vec<String> = sqlx::query_scalar("SELECT name FROM playlists WHERE is_system = 0")
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        let is_free = |name: &String| !taken.iter().any(|t| t.eq_ignore_ascii_case(name));
+        let numbered = (2..).map(|n| format!("{name} {n}"));
+        let name = std::iter::once(name.clone()).chain(numbered).find(is_free).unwrap_or(name);
+
         let playlist_id = sqlx::query_scalar!(
             "INSERT INTO playlists (name, description, cover_path) VALUES (?, ?, ?) RETURNING id",
             name,
@@ -866,8 +875,26 @@ mod tests {
         lib.update_playlist(id, "P".into(), None, None, vec![c, a], known).await.unwrap();
         assert_eq!(songs(id).await, [c, a, d]);
 
-        let taken = lib.save_playlist("p".into(), None, None, vec![]).await.unwrap_err();
-        assert_eq!(taken, "There's already a playlist with this name");
+        lib.save_playlist("Other".into(), None, None, vec![]).await.unwrap();
+        let taken = lib.update_playlist(id, "other".into(), None, None, vec![], vec![]).await;
+        assert_eq!(taken.unwrap_err(), "There's already a playlist with this name");
+        assert_eq!(songs(id).await, [c, a, d]);
+    }
+
+    #[tokio::test]
+    async fn new_playlists_get_a_free_name() {
+        let lib = test_library().await;
+        let create = async |name: &str| -> (i64, String) {
+            let id = lib.save_playlist(name.into(), None, None, vec![]).await.unwrap();
+            (id, lib.get_playlist(id).await.unwrap().name)
+        };
+        create("New Playlist").await;
+        let (second, name) = create("New Playlist").await;
+        assert_eq!(name, "New Playlist 2");
+        assert_eq!(create("new playlist").await.1, "new playlist 3");
+        // a number that's free again is used again
+        lib.delete_playlist(second).await.unwrap();
+        assert_eq!(create("New Playlist").await.1, "New Playlist 2");
     }
 
     #[tokio::test]
