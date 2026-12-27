@@ -6,10 +6,12 @@ import { CornersIn, CornersOut } from "../components/icons";
 import ListenMenu from "../components/listen/ListenMenu";
 import SeekBar from "../components/listen/SeekBar";
 import UpNext from "../components/listen/UpNext";
+import Visualizer from "../components/listen/Visualizer";
 import { focusMode, trackFocusMode } from "../store/focusStore";
 import { isFullscreen, toggleFullscreen } from "../store/fullscreenStore";
 import { playerStore } from "../store/playerStore";
 import { queueStore, type QueueTrack } from "../store/queueStore";
+import { visualizer } from "../store/visualizerStore";
 import type { TrackDetails } from "../types/library";
 import defaultCover from "../assets/default-cover.gif";
 import { coverUrl } from "../utils/image";
@@ -25,6 +27,8 @@ export default function Listen() {
   trackFocusMode();
 
   let page!: HTMLDivElement;
+  let coverImage: HTMLImageElement | undefined;
+  let details: HTMLDivElement | undefined;
   // from the page and not the window, as the menu and the queue take up a part of it
   const [stacked, setStacked] = createSignal(false);
 
@@ -46,6 +50,10 @@ export default function Listen() {
         class="inset-0 mask-[linear-gradient(to_bottom,black_25%,transparent)]"
       />
 
+      <Show when={visualizer.position !== "none" && currentTrack()}>
+        <Visualizer cover={() => coverImage} details={() => details} />
+      </Show>
+
       <PageButtons />
 
       <Show when={currentTrack()} fallback={<NothingPlaying />}>
@@ -60,14 +68,16 @@ export default function Listen() {
               style={{ "--cover": "clamp(200px, min(62cqh, 38cqw), 540px)" }}
             >
               <img
+                ref={coverImage}
                 src={cover() ?? defaultCover}
                 alt={`Cover of ${track().album_title ?? track().title}`}
-                class="size-(--cover) shrink-0 rounded-lg object-cover shadow-cover transition-[filter]
+                class="size-(--cover) shrink-0 rounded-lg bg-canvas object-cover shadow-cover transition-[filter]
                   duration-500 motion-reduce:transition-none"
                 classList={{ "brightness-75 saturate-50": !isPlaying() }}
               />
 
               <div
+                ref={details}
                 class="flex min-w-0 flex-col"
                 classList={{
                   "w-full max-w-md": stacked(),

@@ -2,16 +2,11 @@ import { createEffect, createSignal, For, onCleanup, Show, type Component, type 
 import { Dynamic, Portal } from "solid-js/web";
 import { Check, CaretRight, DotsThree, Plus, Timer, Waveform } from "../icons";
 import AddToPlaylist from "./AddToPlaylist";
+import VisualizerOptions from "./VisualizerOptions";
 import { holdFocusMode } from "../../store/focusStore";
 import { queueStore } from "../../store/queueStore";
-import {
-  FOCUS_DELAYS,
-  focusDelay,
-  setFocusDelay,
-  setVisualizer,
-  VISUALIZERS,
-  visualizer,
-} from "../../store/listenStore";
+import { FOCUS_DELAYS, focusDelay, setFocusDelay } from "../../store/listenStore";
+import { POSITIONS, visualizer } from "../../store/visualizerStore";
 
 type Submenu = "playlist" | "visualizer" | "focus";
 
@@ -163,14 +158,9 @@ export default function ListenMenu(props: { buttonClass: string }) {
               name="visualizer"
               icon={Waveform}
               label="Visualizer"
-              value={labelOf(VISUALIZERS, visualizer())}
+              value={labelOf(POSITIONS, visualizer.position)}
             >
-              <Choices
-                title="Visualizer style"
-                options={VISUALIZERS}
-                value={visualizer()}
-                onChoose={setVisualizer}
-              />
+              <VisualizerOptions />
             </Row>
             <Row
               name="focus"
