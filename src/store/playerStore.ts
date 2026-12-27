@@ -164,7 +164,7 @@ function createPlayerStore() {
       );
 
       localVersion = loadedVersion = loaded.version;
-      setPreviewTime(null);
+      cancelDrag();
 
       setCurrentPath(path);
       setSongTitle(title || "Unknown");
@@ -197,7 +197,7 @@ function createPlayerStore() {
       console.error("Stop failed:", e);
     }
     loadedVersion = -1;
-    setPreviewTime(null);
+    cancelDrag();
     setCurrentPath(null);
     setSongTitle("Nothing playing");
     setArtistName("");
@@ -247,6 +247,13 @@ function createPlayerStore() {
   // Called continuously during drag (live preview)
   const previewSeek = (seconds: number) => {
     setPreviewTime(seconds);
+  };
+
+  // The drag ends without seeking. Also when another song starts during it: the slider was let
+  // go in the wrong song then
+  const cancelDrag = () => {
+    setPreviewTime(null);
+    setIsDragging(false);
   };
 
   // Called when user releases the slider (commit)
@@ -311,6 +318,7 @@ function createPlayerStore() {
     toggleMute,
     previewSeek,
     commitSeek,
+    cancelDrag,
     seek,
     loadTrack,
     loadAndPlay,
