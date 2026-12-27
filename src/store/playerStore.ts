@@ -1,6 +1,7 @@
-import { createSignal, createMemo, createRoot, onCleanup } from "solid-js";
+import { createSignal, createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { message } from "@tauri-apps/plugin-dialog";
 import defaultCover from "../assets/default-cover.gif";
 import { imageUrl } from "../utils/image";
 
@@ -18,6 +19,15 @@ const savedVolume = () => {
   const saved = parseFloat(localStorage.getItem("volume") ?? "");
   return saved >= 0 && saved <= 100 ? saved : 50;
 };
+
+const NO_OUTPUT = "No audio output"; // same as in engine.rs
+
+function tellNoOutput() {
+  void message("Connect headphones or speakers, and press play again.", {
+    title: "There's nothing to play this on",
+    kind: "warning",
+  });
+}
 
 function createPlayerStore() {
   // ── Core playback state ────────────────────────────────────────────────
@@ -39,8 +49,10 @@ function createPlayerStore() {
   const [artistName, setArtistName] = createSignal("");
   const [albumCover, setAlbumCover] = createSignal(defaultCover);
 
-  // Versioning to prevent stale position updates after seek
+  // Goes up with every load and seek, here and in the backend, so late updates from before
+  // that are ignored
   let localVersion = 0;
+  let loadedVersion = -1; // of the song that's loaded
 
   // Backend position listener
   const setupListener = async () => {
@@ -63,13 +75,47 @@ function createPlayerStore() {
   };
 
   const setupTrackEndedListener = async () => {
-    const unlisten = await listen<null>("track_ended", async () => {
+    const unlisten = await listen<number>("track_ended", async ({ payload: version }) => {
       const { queueStore } = await import("./queueStore");
-      // auto = true: the song finished by itself (repeat-one replays it)
-      await queueStore.skipNext(true);
+      // the song finished by itself (repeat-one replays it). Not if the user started another
+      // one in the same moment, that would skip it
+      await queueStore.songEnded(() => version === loadedVersion);
     });
     onCleanup(() => unlisten());
   };
+
+  // the audio output is gone: unplugged, and there's no other one
+  const setupInterruptedListener = async () => {
+    const unlisten = await listen<null>("playback_interrupted", () => setIsPlaying(false));
+    onCleanup(() => unlisten());
+  };
+
+  // media keys, and the buttons in the system's "now playing". See media_controls.rs
+  const setupMediaControls = async () => {
+    const unlisten = await listen<[string, number]>("media_control", ({ payload }) => {
+      const [action, seconds] = payload;
+      const limit = (time: number) => Math.max(0, Math.min(time, duration()));
+
+      if (action === "play" && !isPlaying()) togglePlay();
+      else if (action === "pause" && isPlaying()) togglePlay();
+      else if (action === "toggle") togglePlay();
+      else if (action === "next") skip("next");
+      else if (action === "previous") skip("prev");
+      else if (action === "seek") seek(limit(seconds));
+      else if (action === "seek_by") seek(limit(currentTime() + seconds));
+    });
+    onCleanup(() => unlisten());
+  };
+
+  // tells the system which song it is, also after its details were edited
+  createEffect(
+    on([currentPath, songTitle, artistName, albumCover], ([path]) => {
+      if (!path) return;
+      invoke("set_now_playing", { path }).catch((e) =>
+        console.error("Updating the media controls failed:", e),
+      );
+    }),
+  );
 
   // the engine starts at full volume, whatever the slider shows
   const applyVolume = () =>
@@ -78,6 +124,8 @@ function createPlayerStore() {
   applyVolume().catch((e) => console.error("Setting the volume failed:", e));
   setupListener();
   setupTrackEndedListener();
+  setupInterruptedListener();
+  setupMediaControls();
 
   // ── Actions ─────────────────────────────────────────────────────────────
 
@@ -94,6 +142,7 @@ function createPlayerStore() {
       setIsPlaying(shouldPlay);
     } catch (e) {
       console.error("Playback toggle failed:", e);
+      if (e === NO_OUTPUT) tellNoOutput();
     }
   };
 
@@ -108,21 +157,23 @@ function createPlayerStore() {
     autoplay = true,
   ): Promise<boolean> => {
     try {
-      const realDuration = await invoke<number>(autoplay ? "play_track" : "load_track", {
-        path,
-      });
+      // playing: false when there's no audio output, the song is ready for when there is
+      const loaded = await invoke<{ duration: number; playing: boolean; version: number }>(
+        autoplay ? "play_track" : "load_track",
+        { path },
+      );
 
-      // Reset sync state for new track
-      localVersion = 0;
+      localVersion = loadedVersion = loaded.version;
       setPreviewTime(null);
 
       setCurrentPath(path);
       setSongTitle(title || "Unknown");
       setArtistName(artist || "");
-      setDuration(realDuration);
+      setDuration(loaded.duration);
       setAlbumCover(coverUrl(thumbnailBase64, thumbnailMime));
       setCurrentTime(0);
-      setIsPlaying(autoplay);
+      setIsPlaying(loaded.playing);
+      if (autoplay && !loaded.playing) tellNoOutput();
       return true;
     } catch (e) {
       console.error(`Failed to load ${path}:`, e);
@@ -145,7 +196,7 @@ function createPlayerStore() {
     } catch (e) {
       console.error("Stop failed:", e);
     }
-    localVersion = 0;
+    loadedVersion = -1;
     setPreviewTime(null);
     setCurrentPath(null);
     setSongTitle("Nothing playing");
@@ -171,6 +222,7 @@ function createPlayerStore() {
       setIsPlaying(true);
     } catch (e) {
       console.error("Resume failed:", e);
+      if (e === NO_OUTPUT) tellNoOutput();
     }
   };
 

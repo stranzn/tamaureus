@@ -1,4 +1,5 @@
 mod db;
+mod media_controls;
 mod models;
 mod playback_queue;
 mod player;
@@ -83,6 +84,7 @@ pub fn run() {
 
     builder
         .manage(window::Closing::default())
+        .manage(media_controls::NowPlaying::default())
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("tamaureus.db");
             let (state, set_aside) = match tauri::async_runtime::block_on(open_library(&path)) {
@@ -105,6 +107,7 @@ pub fn run() {
             }
             app.manage(state);
 
+            media_controls::attach(app.handle());
             #[cfg(target_os = "macos")]
             window::ask_before_quitting(app.handle());
 
@@ -177,6 +180,7 @@ pub fn run() {
             utils::delete_track_file,
             utils::get_music_folder,
             window::set_unsaved_downloads,
+            media_controls::set_now_playing,
             // player functions
             player::play_track,
             player::load_track,
