@@ -16,6 +16,17 @@ const savedVolume = () => {
   return saved >= 0 && saved <= 100 ? saved : 50;
 };
 
+// where in which song it was, to go on from there after a restart
+const savedPosition = (path: string): number => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("position") ?? "");
+    return saved.path === path && saved.seconds > 0 ? saved.seconds : 0;
+  } catch {
+    return 0; // nothing saved yet
+  }
+};
+const SAVE_EVERY = 5; // seconds
+
 const NO_OUTPUT = "No audio output"; // same as in engine.rs
 
 function tellNoOutput() {
@@ -130,6 +141,17 @@ function createPlayerStore() {
     });
     onCleanup(() => unlisten());
   };
+
+  const savePosition = () => {
+    if (!currentPath()) return; // may still be loaded later, see playAgain in queueStore.ts
+    localStorage.setItem(
+      "position",
+      JSON.stringify({ path: currentPath(), seconds: currentTime() }),
+    );
+  };
+  // not only when the app is closed, that can happen without the page being told
+  const savedPart = createMemo(() => Math.floor(currentTime() / SAVE_EVERY));
+  createEffect(on([currentPath, savedPart, isPlaying], savePosition));
 
   // tells the system which song it is, also after its details were edited
   createEffect(
@@ -296,6 +318,7 @@ function createPlayerStore() {
       cancelDrag();
       setCurrentTime(seconds);
     });
+    savePosition();
 
     const song = loadedVersion;
     try {
@@ -332,6 +355,7 @@ function createPlayerStore() {
     reset,
     showEdited,
     requests: () => requests,
+    savedPosition,
     pauseAudio,
     resumeAudio,
     skip,

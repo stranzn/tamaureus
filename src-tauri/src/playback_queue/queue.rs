@@ -7,7 +7,8 @@
 //   * playing something from a list (library, playlist) replaces the queue with that list,
 //     starting at the clicked song; "play next" / "add to queue" insert into it.
 //   * shuffle reorders only what's up next and remembers the original order, so turning it
-//     off puts the remaining songs back in their real order.
+//     off puts the remaining songs back in their real order. Starting over with repeat on
+//     shuffles all of it again.
 //
 // All logic below is synchronous and operates on memory only (so it's unit tested);
 // `save_all` / `save_state` persist it. Commands mutate a clone and only swap it in after
@@ -97,6 +98,11 @@ impl Default for AppQueue {
 
 impl AppQueue {
     // ---- read ----
+
+    // whether it has other songs than `other`, or in another order
+    pub fn differs_from(&self, other: &Self) -> bool {
+        self.items != other.items || self.original != other.original
+    }
 
     #[cfg(test)]
     pub fn items(&self) -> &[QueueEntry] {
@@ -324,6 +330,7 @@ impl AppQueue {
             return Advance::Ended;
         };
         let len = self.items.len();
+        let last = self.items[c];
 
         match direction {
             Direction::Next => {
@@ -334,6 +341,13 @@ impl AppQueue {
                     Advance::Play
                 } else if self.repeat_mode != RepeatMode::None {
                     // repeat-all, or "next" pressed while on repeat-one: wrap around
+                    if self.shuffle_enabled {
+                        self.shuffle_from(0);
+                        // not the song that just played again
+                        if self.items[0] == last && len > 1 {
+                            self.items.swap(0, len - 1);
+                        }
+                    }
                     self.current = Some(0);
                     Advance::Play
                 } else {
@@ -737,6 +751,48 @@ mod tests {
         q.set_shuffle(false);
         assert_eq!(tracks(&q), ids);
         assert_eq!(current_track(&q), Some(8));
+    }
+
+    #[test]
+    fn starting_over_shuffles_again() {
+        let ids: Vec<i64> = (1..=50).collect();
+        let mut q = AppQueue::default();
+        q.replace(&ids, 0, Some(true));
+        q.repeat_mode = RepeatMode::All;
+        q.jump(49).unwrap();
+        let before = q.clone();
+
+        assert_eq!(q.advance(Direction::Next, true), Advance::Play);
+        assert_eq!(q.current(), Some(0));
+        assert!(q.differs_from(&before));
+        let mut sorted = tracks(&q);
+        sorted.sort();
+        assert_eq!(sorted, ids);
+
+        q.set_shuffle(false);
+        assert_eq!(tracks(&q), ids);
+        // without shuffle the order stays
+        q.jump(49).unwrap();
+        q.advance(Direction::Next, true);
+        assert_eq!(tracks(&q), ids);
+    }
+
+    #[test]
+    fn starting_over_never_repeats_the_last_song() {
+        let mut q = AppQueue::default();
+        q.replace(&[1, 2, 3], 0, Some(true));
+        q.repeat_mode = RepeatMode::All;
+        for _ in 0..200 {
+            let before = current_track(&q);
+            q.advance(Direction::Next, true);
+            assert_ne!(current_track(&q), before);
+        }
+
+        let mut one = AppQueue::default();
+        one.replace(&[1], 0, Some(true));
+        one.repeat_mode = RepeatMode::All;
+        assert_eq!(one.advance(Direction::Next, true), Advance::Play);
+        assert_eq!(current_track(&one), Some(1));
     }
 
     #[test]

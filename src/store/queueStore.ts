@@ -1,4 +1,4 @@
-import { createMemo, createRoot, createSignal } from "solid-js";
+import { batch, createMemo, createRoot, createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { playerStore, tellUnplayable } from "./playerStore";
 
@@ -55,12 +55,13 @@ function createQueueStore() {
   const upcoming = () => items().slice(currentIndex() + 1);
   const history = () => (currentIndex() > 0 ? items().slice(0, currentIndex()) : []);
 
-  const apply = (response: QueueResponse) => {
-    if (response.items) setItems(response.items);
-    setCurrentItemId(response.current_item_id);
-    setRepeatMode(response.repeat_mode);
-    setShuffleEnabled(response.shuffle_enabled);
-  };
+  const apply = (response: QueueResponse) =>
+    batch(() => {
+      if (response.items) setItems(response.items);
+      setCurrentItemId(response.current_item_id);
+      setRepeatMode(response.repeat_mode);
+      setShuffleEnabled(response.shuffle_enabled);
+    });
 
   const call = async (command: string, args?: Record<string, unknown>) => {
     const response = await invoke<QueueResponse>(command, args);
@@ -138,20 +139,31 @@ function createQueueStore() {
 
   const syncFromBackend = () => serial("sync", () => call("queue_get"));
 
+  // loads (but doesn't start) the current song where it was when the app was closed
+  const loadWhereItWas = async (since: number) => {
+    const track = currentTrack();
+    if (!track) return false;
+    const seconds = playerStore.savedPosition(track.file_path); // loading it resets this
+    if (!(await loadCurrent(track, false, since))) return false;
+    if (seconds > 0) await playerStore.seek(seconds);
+    return true;
+  };
+
   // on startup: show the saved queue and load (but don't start) the song that was playing
   const restoreFromQueue = () =>
     serial("restore", async (since) => {
       await call("queue_get");
       // not another one if this fails: with the songs on a drive that isn't connected yet,
       // the place in the queue would be lost. See playAgain
-      const track = currentTrack();
-      if (track) await loadCurrent(track, false, since);
+      await loadWhereItWas(since);
     });
 
   // play was pressed with nothing in the player
   const playAgain = () =>
     serial("play again", async (since) => {
-      if (nothingLoaded() && currentTrack()) await playCurrent(true, since, { picked: true });
+      if (!nothingLoaded() || !currentTrack()) return;
+      if (await loadWhereItWas(since)) await playerStore.resumeAudio();
+      else await playCurrent(true, since, { picked: true });
     });
 
   // play a list (what's on screen: library view, playlist...) starting at `startIndex`.

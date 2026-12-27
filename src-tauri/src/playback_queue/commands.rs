@@ -3,34 +3,26 @@ use crate::playback_queue::queue::{Advance, Direction};
 use crate::playback_queue::{AppQueue, RepeatMode};
 use tauri::State;
 
-// What a change touched: decides how much is written to the database and whether the
-// (heavy, cover-art carrying) song list is sent back to the UI.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Change {
-    // the list of songs (order, membership)
-    Items,
-    // only which song is current / repeat mode
-    State,
-}
-
 // Applies `f` to a copy of the queue, persists it, and only then makes it the live queue,
-// so a failed write can never leave memory and the database disagreeing.
+// so a failed write can never leave memory and the database disagreeing. The list of songs is
+// only written and sent back to the UI when it changed.
 async fn mutate<T>(
     state: &AppState,
-    change: Change,
     f: impl FnOnce(&mut AppQueue) -> Result<T, String>,
 ) -> Result<(T, QueueResponse), String> {
     let mut live = state.queue.lock().await;
     let mut next = live.clone();
     let out = f(&mut next)?;
 
-    match change {
-        Change::Items => next.save_all(&state.db).await?,
-        Change::State => next.save_state(&state.db).await?,
+    let changed = next.differs_from(&live);
+    if changed {
+        next.save_all(&state.db).await?;
+    } else {
+        next.save_state(&state.db).await?;
     }
 
     *live = next;
-    let response = live.response(&state.db, change == Change::Items).await?;
+    let response = live.response(&state.db, changed).await?;
     Ok((out, response))
 }
 
@@ -52,7 +44,7 @@ pub async fn queue_play(
     if track_ids.is_empty() {
         return Err("nothing to play".to_string());
     }
-    let (_, response) = mutate(&state, Change::Items, |q| {
+    let (_, response) = mutate(&state, |q| {
         q.replace(&track_ids, start_index, shuffle);
         Ok(())
     })
@@ -65,7 +57,7 @@ pub async fn queue_play_next(
     track_ids: Vec<i64>,
     state: State<'_, AppState>,
 ) -> Result<QueueResponse, String> {
-    let (_, response) = mutate(&state, Change::Items, |q| {
+    let (_, response) = mutate(&state, |q| {
         q.play_next(&track_ids);
         Ok(())
     })
@@ -75,7 +67,7 @@ pub async fn queue_play_next(
 
 #[tauri::command]
 pub async fn queue_add(track_ids: Vec<i64>, state: State<'_, AppState>) -> Result<QueueResponse, String> {
-    let (_, response) = mutate(&state, Change::Items, |q| {
+    let (_, response) = mutate(&state, |q| {
         q.add(&track_ids);
         Ok(())
     })
@@ -88,7 +80,7 @@ pub async fn queue_remove(
     queue_item_id: i64,
     state: State<'_, AppState>,
 ) -> Result<QueueResponse, String> {
-    let (_, response) = mutate(&state, Change::Items, |q| q.remove(queue_item_id)).await?;
+    let (_, response) = mutate(&state, |q| q.remove(queue_item_id)).await?;
     Ok(response)
 }
 
@@ -98,14 +90,13 @@ pub async fn queue_move(
     to_index: usize,
     state: State<'_, AppState>,
 ) -> Result<QueueResponse, String> {
-    let (_, response) =
-        mutate(&state, Change::Items, |q| q.move_entry(queue_item_id, to_index)).await?;
+    let (_, response) = mutate(&state, |q| q.move_entry(queue_item_id, to_index)).await?;
     Ok(response)
 }
 
 #[tauri::command]
 pub async fn queue_clear(state: State<'_, AppState>) -> Result<QueueResponse, String> {
-    let (_, response) = mutate(&state, Change::Items, |q| {
+    let (_, response) = mutate(&state, |q| {
         q.clear();
         Ok(())
     })
@@ -115,7 +106,7 @@ pub async fn queue_clear(state: State<'_, AppState>) -> Result<QueueResponse, St
 
 #[tauri::command]
 pub async fn queue_jump(index: usize, state: State<'_, AppState>) -> Result<QueueResponse, String> {
-    let (_, response) = mutate(&state, Change::State, |q| q.jump(index)).await?;
+    let (_, response) = mutate(&state, |q| q.jump(index)).await?;
     Ok(response)
 }
 
@@ -132,7 +123,7 @@ pub async fn queue_advance(
         other => return Err(format!("invalid direction: {other}")),
     };
 
-    let (outcome, queue) = mutate(&state, Change::State, |q| Ok(q.advance(direction, auto))).await?;
+    let (outcome, queue) = mutate(&state, |q| Ok(q.advance(direction, auto))).await?;
     Ok(AdvanceResponse {
         queue,
         ended: outcome == Advance::Ended,
@@ -142,7 +133,7 @@ pub async fn queue_advance(
 #[tauri::command]
 pub async fn queue_set_repeat(mode: String, state: State<'_, AppState>) -> Result<QueueResponse, String> {
     let mode = RepeatMode::parse(&mode).ok_or_else(|| format!("invalid repeat mode: {mode}"))?;
-    let (_, response) = mutate(&state, Change::State, |q| {
+    let (_, response) = mutate(&state, |q| {
         q.repeat_mode = mode;
         Ok(())
     })
@@ -155,8 +146,7 @@ pub async fn queue_set_shuffle(
     enabled: bool,
     state: State<'_, AppState>,
 ) -> Result<QueueResponse, String> {
-    // reorders the songs, so it's an items change
-    let (_, response) = mutate(&state, Change::Items, |q| {
+    let (_, response) = mutate(&state, |q| {
         q.set_shuffle(enabled);
         Ok(())
     })
