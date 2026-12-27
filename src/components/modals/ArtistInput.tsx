@@ -54,7 +54,8 @@ export default function ArtistInput(props: Props) {
           value={props.draft}
           onInput={(e) => props.onDraftChange(e.currentTarget.value)}
           onKeyDown={onKeyDown}
-          onBlur={() => props.onCommit()}
+          // not when only the window lost the focus, the name may be half typed
+          onBlur={(e) => document.activeElement !== e.currentTarget && props.onCommit()}
           placeholder={props.artists.length > 0 ? "Add another" : "Artist"}
           class="flex-1 min-w-28 bg-transparent px-1.5 py-1 focus:outline-none"
         />

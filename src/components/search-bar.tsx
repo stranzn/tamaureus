@@ -179,6 +179,9 @@ export default function SearchBar() {
         }}
         onFocus={onFocus}
         onBlur={() => {
+          // only the window lost the focus, which on Windows also happens when it's moved. The
+          // results would close and open again
+          if (document.activeElement === input) return;
           setIsOpen(false);
           setActive(-1);
         }}

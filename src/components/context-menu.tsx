@@ -37,15 +37,18 @@ export default function ContextMenu(props: ContextMenuProps) {
   });
 
   // clicking or right-clicking anywhere else closes it, so only one menu is ever open.
-  // Capturing, so it closes before that right-click opens the next one
+  // Capturing, so it closes before that right-click opens the next one. Already when the mouse
+  // goes down, as moving the window by its title bar never becomes a click
   createEffect(() => {
     if (!props.show) return;
     const closeOutside = (e: MouseEvent) => {
       if (!menu?.contains(e.target as Node)) props.onClose();
     };
+    document.addEventListener("pointerdown", closeOutside, true);
     document.addEventListener("click", closeOutside, true);
     document.addEventListener("contextmenu", closeOutside, true);
     onCleanup(() => {
+      document.removeEventListener("pointerdown", closeOutside, true);
       document.removeEventListener("click", closeOutside, true);
       document.removeEventListener("contextmenu", closeOutside, true);
     });

@@ -10,6 +10,7 @@ mod waveform;
 mod window;
 
 use crate::player::AudioPlayer;
+use tauri::webview::PageLoadEvent;
 use tauri::Manager;
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_window_state::StateFlags;
@@ -18,6 +19,7 @@ use tauri_plugin_window_state::StateFlags;
 fn tell(app: &tauri::AppHandle, title: &str, text: String, kind: MessageDialogKind, quit: bool) {
     let mut message = app.dialog().message(text).title(title).kind(kind);
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show(); // the page may still be loading
         message = message.parent(&window);
     }
     let app = app.clone();
@@ -73,6 +75,13 @@ pub fn run() {
                 .build(),
         )
         .register_asynchronous_uri_scheme_protocol(covers::SCHEME, covers::serve)
+        // Hidden until then, so it's never seen empty, or jumping to the size and place it had
+        // last time
+        .on_page_load(|webview, page| {
+            if page.event() == PageLoadEvent::Finished {
+                let _ = webview.window().show();
+            }
+        })
         .on_window_event(window::on_event);
 
     #[cfg(target_os = "macos")]
