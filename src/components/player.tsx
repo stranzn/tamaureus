@@ -12,8 +12,8 @@ export default function Player() {
     songTitle, artistName, albumCover, 
     duration, displayTime,
     togglePlay, setVolumeLevel, toggleMute, 
-    previewSeek, commitSeek,
-    setIsDragging,
+    previewSeek, commitSeek, cancelDrag,
+    isDragging, setIsDragging,
   } = playerStore;
 
   return (
@@ -40,8 +40,9 @@ export default function Player() {
             onPlayPause={togglePlay}
             onPreviewSeek={previewSeek}
             onSeek={commitSeek}
+            isDragging={isDragging()}
             onStartDrag={() => setIsDragging(true)}
-            onEndDrag={() => setIsDragging(false)}
+            onCancelDrag={cancelDrag}
             onPrev={() => queueStore.skipPrev()}
             onNext={() => queueStore.skipNext()}
             shuffle={queueStore.shuffleEnabled()}

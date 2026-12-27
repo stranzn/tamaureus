@@ -6,6 +6,25 @@ export function onActivate(e: KeyboardEvent, action: () => void) {
   action();
 }
 
+// seconds; Shift makes the arrows jump further
+const SEEK_KEYS: Record<string, number> = {
+  ArrowRight: 10,
+  ArrowUp: 10,
+  ArrowLeft: -10,
+  ArrowDown: -10,
+  PageUp: 30,
+  PageDown: -30,
+};
+
+// where a key pressed on a seek bar goes to in the song, or null when it isn't one for that
+export function seekKeyTarget(e: KeyboardEvent, time: number, duration: number): number | null {
+  if (e.key === "Home") return 0;
+  if (e.key === "End") return duration;
+  if (!(e.key in SEEK_KEYS) || e.ctrlKey || e.altKey || e.metaKey) return null;
+  const to = time + SEEK_KEYS[e.key] * (e.shiftKey ? 3 : 1);
+  return Math.min(duration, Math.max(0, to));
+}
+
 const TYPING =
   "textarea, select, [contenteditable], input:not([type=range], [type=checkbox], [type=radio], [type=button])";
 const PRESSABLE = "button, summary, input[type=checkbox], input[type=radio], [role=button], [role=switch]";

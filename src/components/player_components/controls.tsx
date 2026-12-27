@@ -1,4 +1,4 @@
-import { Component, createSignal, createEffect, Show } from 'solid-js';
+import { Component, onCleanup, onMount, Show } from 'solid-js';
 import {
   PlayFill,
   PauseFill,
@@ -9,6 +9,7 @@ import {
   RepeatOnce,
 } from "../icons";
 import { Slider } from '@kobalte/core';
+import { seekKeyTarget } from '../../utils/keyboard';
 
 interface ControlsProps {
   isPlaying: boolean;
@@ -23,18 +24,38 @@ interface ControlsProps {
   repeat?: 'none' | 'one' | 'all';
   onToggleShuffle?: () => void;
   onCycleRepeat?: () => void;
-  onStartDrag?: () => void;
-  onEndDrag?: () => void;
+  isDragging: boolean;
+  onStartDrag: () => void;
+  onCancelDrag: () => void;
 }
 
 const Controls: Component<ControlsProps> = (props) => {
-  const [localValue, setLocalValue] = createSignal(props.currentTime);
-  const [isInternalDragging, setIsInternalDragging] = createSignal(false);
+  let scrubber!: HTMLDivElement;
 
-  createEffect(() => {
-    if (!isInternalDragging()) {
-      setLocalValue(props.currentTime);
-    }
+  const startDrag = (e: PointerEvent) => {
+    if (e.button === 0 && props.duration > 0) props.onStartDrag();
+  };
+
+  // The slider would tell a key press only when it loses the focus: until then it stood still,
+  // and then the song jumped back to there
+  const onKeyDown = (e: KeyboardEvent) => {
+    const to = props.duration > 0 ? seekKeyTarget(e, props.currentTime, props.duration) : null;
+    if (to === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    props.onSeek(to);
+  };
+
+  // capture: before the slider's own handlers
+  onMount(() => {
+    scrubber.addEventListener('pointerdown', startDrag, true);
+    scrubber.addEventListener('pointercancel', props.onCancelDrag, true);
+    scrubber.addEventListener('keydown', onKeyDown, true);
+    onCleanup(() => {
+      scrubber.removeEventListener('pointerdown', startDrag, true);
+      scrubber.removeEventListener('pointercancel', props.onCancelDrag, true);
+      scrubber.removeEventListener('keydown', onKeyDown, true);
+    });
   });
 
   const formatTime = (seconds: number) => {
@@ -105,31 +126,19 @@ const Controls: Component<ControlsProps> = (props) => {
       {/* Bottom Row: Scrubber */}
       <div class="flex items-center w-full gap-2 text-xs font-medium text-ink-muted">
         <span class="w-10 text-right tabular-nums">
-          {formatTime(localValue())}
+          {formatTime(props.currentTime)}
         </span>
 
         <Slider.Root
-          value={[localValue()]}
+          ref={scrubber}
+          value={[props.currentTime]}
           minValue={0}
           maxValue={props.duration || 1} // Prevent divide by zero issues
           step={0.1}
           disabled={props.duration <= 0}
-          onPointerDown={() => {
-            // disabled, so no onChangeEnd would follow to end the drag
-            if (props.duration <= 0) return;
-            setIsInternalDragging(true);
-            props.onStartDrag?.();
-          }}
-          onChange={(val: number[]) => {
-            setLocalValue(val[0]);
-            props.onPreviewSeek(val[0]);
-          }}
-          onChangeEnd={(val: number[]) => {
-            props.onSeek(val[0]);
-            setIsInternalDragging(false);
-            props.onEndDrag?.();
-            setTimeout(() => setLocalValue(props.currentTime), 50);
-          }}
+          // not dragging: the drag was cancelled, but the mouse is still down
+          onChange={(val: number[]) => props.isDragging && props.onPreviewSeek(val[0])}
+          onChangeEnd={(val: number[]) => props.isDragging && props.onSeek(val[0])}
           class="group relative flex items-center select-none touch-none w-full h-6 -my-1 cursor-pointer"
         >
           {/* The track is what reacts to clicks, so it's much taller than the line in it */}

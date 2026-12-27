@@ -2,6 +2,7 @@ import { Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { playerStore } from "../../store/playerStore";
 import { waveformStore } from "../../store/waveformStore";
 import { formatDuration } from "../../utils/format";
+import { seekKeyTarget } from "../../utils/keyboard";
 
 const time = (seconds: number) => formatDuration(seconds * 1000);
 
@@ -33,16 +34,6 @@ function barsPath(peaks: number[], width: number) {
     })
     .join("");
 }
-
-// seconds; Shift makes the arrows jump further
-const KEY_STEPS: Record<string, number> = {
-  ArrowRight: 10,
-  ArrowUp: 10,
-  ArrowLeft: -10,
-  ArrowDown: -10,
-  PageUp: 30,
-  PageDown: -30,
-};
 
 // The large seek bar of the Listen page: the song's waveform, or a plain line until there is
 // one. Hovering shows the time a click would go to
@@ -92,13 +83,10 @@ export default function SeekBar(props: { title: string }) {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    let to: number;
-    if (e.key in KEY_STEPS) to = displayTime() + KEY_STEPS[e.key] * (e.shiftKey ? 3 : 1);
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = duration();
-    else return;
+    const to = seekKeyTarget(e, displayTime(), duration());
+    if (to === null) return;
     e.preventDefault(); // these also scroll
-    seek(Math.min(duration(), Math.max(0, to)));
+    seek(to);
   };
 
   return (
