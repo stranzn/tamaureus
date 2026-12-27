@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { PlayFill, PauseFill } from "../icons";
 import type { Track } from "../../types/library";
 import { formatDuration } from "../../utils/format";
-import { imageUrl } from "../../utils/image";
+import { coverUrl } from "../../utils/image";
 
 interface Props {
   tracks: Track[];
@@ -32,9 +32,10 @@ export default function TrackList(props: Props) {
             >
               {/* Thumbnail */}
               <div class="relative flex-shrink-0 w-10 h-10 rounded-md overflow-hidden bg-art">
-                {track.thumbnail_base64 ? (
+                {track.cover ? (
                   <img
-                    src={imageUrl(track.thumbnail_base64, track.thumbnail_mime)}
+                    src={coverUrl(track.cover)!}
+                    loading="lazy"
                     class="w-full h-full object-cover"
                   />
                 ) : (

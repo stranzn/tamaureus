@@ -9,6 +9,7 @@ import {
 import ThumbCell from "../playlist/ThumbCell";
 import ProgressBar, { explainError, iconButton, smallButton } from "./shared";
 import { ytdlpStore, type DownloadJob } from "../../store/ytdlpStore";
+import { imageUrl } from "../../utils/image";
 
 function statusLabel(job: DownloadJob): string {
   switch (job.status) {
@@ -74,8 +75,11 @@ export default function JobRow(props: { job: DownloadJob; onReview: (id: string)
         >
           {(track) => (
             <ThumbCell
-              thumbnail_base64={track().thumbnail_base64}
-              thumbnail_mime={track().thumbnail_mime}
+              src={
+                track().thumbnail_base64
+                  ? imageUrl(track().thumbnail_base64!, track().thumbnail_mime)
+                  : null
+              }
               title={track().title}
             />
           )}

@@ -1,7 +1,7 @@
 import { For } from "solid-js";
 import { PlayFill, PauseFill } from "../icons";
 import type { Track } from "../../types/library";
-import { imageUrl } from "../../utils/image";
+import { coverUrl } from "../../utils/image";
 
 interface Props {
   tracks: Track[];
@@ -28,9 +28,10 @@ export default function TrackGrid(props: Props) {
                 props.currentPath() === track.file_path ? "ring-2 ring-playing" : ""
               }`}
             >
-              {track.thumbnail_base64 ? (
+              {track.cover ? (
                 <img
-                  src={imageUrl(track.thumbnail_base64, track.thumbnail_mime)}
+                  src={coverUrl(track.cover)!}
+                  loading="lazy"
                   class="w-full h-full object-cover"
                 />
               ) : (

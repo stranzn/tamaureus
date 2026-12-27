@@ -1,6 +1,7 @@
 import { For, Show } from "solid-js";
 import { MagnifyingGlass, Plus } from "../icons";
 import ThumbCell from "./ThumbCell";
+import { coverUrl } from "../../utils/image";
 
 interface Props {
   tracks: any[];
@@ -47,8 +48,7 @@ export default function LibraryPicker(props: Props) {
                 class="w-full group flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-raised transition-colors text-left"
               >
                 <ThumbCell
-                  thumbnail_base64={track.thumbnail_base64}
-                  thumbnail_mime={track.thumbnail_mime}
+                  src={coverUrl(track.cover)}
                   title={track.title}
                 />
                 <div class="flex-1 min-w-0">

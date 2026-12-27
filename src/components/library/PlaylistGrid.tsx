@@ -24,7 +24,7 @@ export default function PlaylistGrid(props: Props) {
             >
               <PlaylistCover
                 coverUrl={playlist.cover_url ?? null}
-                thumbnails={playlist.thumbnails}
+                covers={playlist.covers}
                 class="w-full h-full"
               />
             </div>

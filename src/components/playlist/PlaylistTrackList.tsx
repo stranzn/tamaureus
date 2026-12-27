@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { DotsSixVertical, X, MusicNote, PlayFill, PauseFill } from "../icons";
 import ThumbCell from "./ThumbCell";
 import { formatDuration } from "../../utils/format";
+import { coverUrl } from "../../utils/image";
 import { onActivate } from "../../utils/keyboard";
 
 interface Props {
@@ -115,8 +116,7 @@ export default function PlaylistTrackList(props: Props) {
                   </div>
 
                   <ThumbCell
-                    thumbnail_base64={track.thumbnail_base64}
-                    thumbnail_mime={track.thumbnail_mime}
+                    src={coverUrl(track.cover)}
                     title={track.title}
                   />
 

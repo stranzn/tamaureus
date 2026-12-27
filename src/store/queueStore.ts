@@ -19,8 +19,7 @@ export interface QueueTrack {
   duration_ms: number;
   artist_name: string;
   album_title: string | null;
-  thumbnail_base64?: string | null;
-  thumbnail_mime?: string | null;
+  cover: string | null; // for coverUrl
 }
 
 export type RepeatMode = "none" | "one" | "all";
@@ -89,8 +88,7 @@ function createQueueStore() {
       track.file_path,
       track.title,
       track.artist_name,
-      track.thumbnail_base64 ?? null,
-      track.thumbnail_mime ?? null,
+      track.cover,
       autoplay,
       since,
     );

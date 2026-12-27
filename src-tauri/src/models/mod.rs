@@ -1,25 +1,6 @@
 use sqlx::FromRow;
 use serde::{Serialize, Deserialize};
 
-// a picture: bytes in the database, base64 for the UI
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Image(pub String);
-
-impl sqlx::Type<sqlx::Sqlite> for Image {
-    fn type_info() -> sqlx::sqlite::SqliteTypeInfo {
-        <Vec<u8> as sqlx::Type<sqlx::Sqlite>>::type_info()
-    }
-}
-
-impl<'r> sqlx::Decode<'r, sqlx::Sqlite> for Image {
-    fn decode(value: sqlx::sqlite::SqliteValueRef<'r>) -> Result<Self, sqlx::error::BoxDynError> {
-        use base64::{engine::general_purpose::STANDARD, Engine as _};
-        let bytes = <&[u8] as sqlx::Decode<sqlx::Sqlite>>::decode(value)?;
-        Ok(Image(STANDARD.encode(bytes)))
-    }
-}
-
 #[derive(Debug, Clone, FromRow, Serialize, Deserialize)]
 pub struct Artist {
     pub id: i64,
@@ -41,8 +22,7 @@ pub struct AlbumPreview {
     pub artist_name: String, // the album artists, not necessarily those of every song
     pub artists_tagged: bool, // false = guessed from the songs
     pub track_count: i64,
-    pub thumbnail_base64: Option<Image>,
-    pub thumbnail_mime: Option<String>,
+    pub cover: Option<String>, // see covers.rs
 }
 
 // which album a song that's about to be added belongs to
@@ -70,10 +50,7 @@ pub struct Track {
     pub file_format: String, // ex. "mp3"
     pub file_size: i64, // bytes
     pub added_at: i64, // unix time
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thumbnail_base64: Option<Image>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thumbnail_mime: Option<String>,
+    pub cover: Option<String>, // see covers.rs
 }
 
 // what the Listen page shows about the playing song, on top of what's in the queue
@@ -145,14 +122,8 @@ pub struct PlaylistPreview {
     pub cover_path: Option<String>,
     pub pin_position: Option<i64>, // place in the sidebar, None = not pinned
     pub track_count: i64,
-    pub thumb1_base64: Option<Image>,
-    pub thumb1_mime: Option<String>,
-    pub thumb2_base64: Option<Image>,
-    pub thumb2_mime: Option<String>,
-    pub thumb3_base64: Option<Image>,
-    pub thumb3_mime: Option<String>,
-    pub thumb4_base64: Option<Image>,
-    pub thumb4_mime: Option<String>,
+    #[sqlx(json)]
+    pub covers: Vec<String>, // of the first 4 songs that have one
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -184,10 +155,7 @@ pub struct QueueItemWithTrack {
     pub duration_ms: i64,
     pub artist_name: String,
     pub album_title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thumbnail_base64: Option<Image>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thumbnail_mime: Option<String>,
+    pub cover: Option<String>, // see covers.rs
 }
 
 #[derive(Clone)]

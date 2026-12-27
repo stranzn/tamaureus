@@ -5,8 +5,7 @@ export interface Track {
   artist_name: string;
   album_name: string | null;
   duration_ms: number;
-  thumbnail_base64: string | null;
-  thumbnail_mime: string | null;
+  cover: string | null; // for coverUrl
 }
 
 // mirrors the Rust TrackDetails struct
@@ -23,8 +22,7 @@ export interface Album {
   artist_name: string;
   artists_tagged: boolean;
   track_count: number;
-  thumbnail_base64: string | null;
-  thumbnail_mime: string | null;
+  cover: string | null; // for coverUrl
 }
 
 // one artist found in a credit like "A feat. B". parts: the names it could be split into
@@ -48,13 +46,5 @@ export interface Playlist {
   pin_position: number | null; // place in the sidebar, null = not pinned
   cover_path: string | null;
   cover_url: string | null;
-  thumb1_base64: string | null;
-  thumb1_mime: string | null;
-  thumb2_base64: string | null;
-  thumb2_mime: string | null;
-  thumb3_base64: string | null;
-  thumb3_mime: string | null;
-  thumb4_base64: string | null;
-  thumb4_mime: string | null;
-  thumbnails: { base64: string; mime: string }[];
+  covers: string[]; // of the first 4 songs that have one, for coverUrl
 }

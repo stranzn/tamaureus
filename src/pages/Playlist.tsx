@@ -69,10 +69,11 @@ function PlaylistView(props: { id: number }) {
     isEditing() ? draftTracks() : playlistTracks(),
   );
 
-  const coverTracks = createMemo(() =>
+  const covers = createMemo(() =>
     activeTracks()
-      .filter((t) => t.thumbnail_base64)
-      .slice(0, 4),
+      .filter((t) => t.cover)
+      .slice(0, 4)
+      .map((t) => t.cover),
   );
 
   const isPinned = () => pinnedPlaylists().some((p) => p.id === props.id);
@@ -373,7 +374,7 @@ function PlaylistView(props: { id: number }) {
           name={isEditing() ? draftName() : playlistName()}
           description={isEditing() ? draftDescription() : description()}
           coverAssetUrl={isEditing() ? draftCoverAssetUrl() : coverAssetUrl()}
-          coverTracks={coverTracks()}
+          covers={covers()}
           trackCount={activeTracks().length}
           totalDuration={totalDuration()}
           isEditing={isEditing()}
