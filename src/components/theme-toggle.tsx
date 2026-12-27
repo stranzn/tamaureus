@@ -1,4 +1,4 @@
-import { createSignal, createEffect, onMount } from "solid-js";
+import { createSignal, createEffect } from "solid-js";
 import SettingSelect from "./setting-select";
 
 // 1. CONFIGURATION
@@ -28,42 +28,30 @@ const getEffectiveThemeClass = (selectedTheme: ThemeValue): string => {
   return selectedTheme;
 };
 
+const savedTheme = (): ThemeValue => {
+  const saved = localStorage.getItem("theme");
+  return THEME_OPTIONS.find((t) => t.value === saved)?.value ?? "system";
+};
+
+function applyTheme() {
+  const html = document.documentElement;
+  const effectiveClass = getEffectiveThemeClass(savedTheme());
+
+  // DYNAMIC CLEANUP: Remove any class that exists in our configuration
+  html.classList.remove(...THEME_CLASSES);
+
+  // Add the new class (unless it's 'light', which is default)
+  if (effectiveClass !== "light") {
+    html.classList.add(effectiveClass);
+  }
+}
+
 export default function ThemeToggle() {
-  const [theme, setTheme] = createSignal<ThemeValue>("system");
-
-  const updateDOM = (selectedTheme: ThemeValue) => {
-    const html = document.documentElement;
-    const effectiveClass = getEffectiveThemeClass(selectedTheme);
-
-    // DYNAMIC CLEANUP: Remove any class that exists in our configuration
-    html.classList.remove(...THEME_CLASSES);
-
-    // Add the new class (unless it's 'light', which is default)
-    if (effectiveClass !== "light") {
-      html.classList.add(effectiveClass);
-    }
-  };
-
-  onMount(() => {
-    const saved = localStorage.getItem("theme") as ThemeValue | null;
-    if (saved && THEME_OPTIONS.some(t => t.value === saved)) {
-      setTheme(saved);
-    }
-  });
+  const [theme, setTheme] = createSignal<ThemeValue>(savedTheme());
 
   createEffect(() => {
-    const current = theme();
-    localStorage.setItem("theme", current);
-    updateDOM(current);
-  });
-
-  onMount(() => {
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleSystemChange = () => {
-      if (theme() === "system") updateDOM("system");
-    };
-    mediaQuery.addEventListener("change", handleSystemChange);
-    return () => mediaQuery.removeEventListener("change", handleSystemChange);
+    localStorage.setItem("theme", theme());
+    applyTheme();
   });
 
   return (
@@ -77,27 +65,8 @@ export default function ThemeToggle() {
   );
 }
 
-/**
- * OPTIMIZED MOUNT FUNCTION
- */
+// call once, when the app starts. "System" also follows a change while the app is open
 export function mountTheme() {
-  const saved = localStorage.getItem("theme") as ThemeValue | null;
-  const html = document.documentElement;
-
-  let mode: ThemeValue = "system";
-  if (saved && THEME_OPTIONS.some((t) => t.value === saved)) {
-    mode = saved;
-  }
-
-  const effectiveClass = getEffectiveThemeClass(mode);
-
-  html.classList.remove(...THEME_CLASSES);
-  if (effectiveClass !== "light" && THEME_CLASSES.includes(effectiveClass as any)) {
-    html.classList.add(effectiveClass);
-  }
+  applyTheme();
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
 }
-  
-
-
-
-

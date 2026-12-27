@@ -6,14 +6,12 @@ import QueueSidebar from "../components/QueueSidebar";
 import SearchBar from "../components/search-bar";
 import TitleBar from "../components/title-bar";
 import EditSongWindow from "../components/modals/edit-song";
-import { mountTheme } from "../components/theme-toggle";
 import { sidePanel } from "../store/sidePanelStore";
 import { playerStore } from "../store/playerStore";
 import { onSpace } from "../utils/keyboard";
 import "./index.css";
 
 const RootLayout: ParentComponent = (props) => {
-    mountTheme();
     onMount(() => onCleanup(onSpace(playerStore.togglePlay)));
     
     const location = useLocation();
