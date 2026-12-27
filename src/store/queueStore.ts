@@ -163,9 +163,9 @@ function createQueueStore() {
     });
 
   // auto = the song ended by itself (vs. the next button)
-  const skipNext = (auto = false) =>
+  const next = (auto: boolean, isCurrent?: () => boolean) =>
     serial("next", async () => {
-      if (items().length === 0) return;
+      if (items().length === 0 || isCurrent?.() === false) return;
       const result = await invoke<AdvanceResponse>("queue_advance", {
         direction: "next",
         auto,
@@ -180,6 +180,10 @@ function createQueueStore() {
       }
       // "next" pressed on the last song with repeat off: keep playing it
     });
+
+  const skipNext = () => next(false);
+  // isCurrent: asked when it's this one's turn, as the user may have started another song
+  const songEnded = (isCurrent: () => boolean) => next(true, isCurrent);
 
   const skipPrev = () =>
     serial("previous", async () => {
@@ -238,6 +242,7 @@ function createQueueStore() {
     clearQueue,
     playAtIndex,
     skipNext,
+    songEnded,
     skipPrev,
     cycleRepeat,
     toggleShuffle,

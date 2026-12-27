@@ -39,6 +39,8 @@ hex = "0.4"
 flate2 = "1.1.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
+# media keys, and the system's "now playing"
+souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
 trash = "5.4"
 
 # newer versions need a newer tauri
