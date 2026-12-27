@@ -38,7 +38,7 @@ function barsPath(peaks: number[], width: number) {
 // The large seek bar of the Listen page: the song's waveform, or a plain line until there is
 // one. Hovering shows the time a click would go to
 export default function SeekBar(props: { title: string }) {
-  const { duration, displayTime, isPlaying, isDragging, setIsDragging, previewSeek, commitSeek, seek } =
+  const { duration, displayTime, isPlaying, isDragging, setIsDragging, previewSeek, cancelDrag, seek } =
     playerStore;
 
   let bar!: HTMLDivElement;
@@ -59,6 +59,10 @@ export default function SeekBar(props: { title: string }) {
   const progress = () => (duration() > 0 ? Math.min(1, displayTime() / duration()) : 0);
   const percent = (ratio: number) => `${ratio * 100}%`;
 
+  // the page can go away during a drag, then nothing else would end it
+  let capturing = false;
+  onCleanup(() => capturing && cancelDrag());
+
   const ratioAt = (e: PointerEvent) => {
     const box = bar.getBoundingClientRect();
     return Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
@@ -67,6 +71,7 @@ export default function SeekBar(props: { title: string }) {
   const onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || duration() <= 0) return;
     bar.setPointerCapture(e.pointerId); // keeps following the mouse outside the bar
+    capturing = true;
     setIsDragging(true);
     previewSeek(ratioAt(e) * duration());
   };
@@ -79,7 +84,8 @@ export default function SeekBar(props: { title: string }) {
 
   // released, or cancelled by the system: either way the drag ends where it is
   const onLostCapture = () => {
-    if (isDragging()) commitSeek(displayTime());
+    capturing = false;
+    if (isDragging()) seek(displayTime());
   };
 
   const onKeyDown = (e: KeyboardEvent) => {

@@ -12,7 +12,7 @@ export default function Player() {
     songTitle, artistName, albumCover, 
     duration, displayTime,
     togglePlay, setVolumeLevel, toggleMute, 
-    previewSeek, commitSeek, cancelDrag,
+    previewSeek, seek, cancelDrag,
     isDragging, setIsDragging,
   } = playerStore;
 
@@ -39,7 +39,7 @@ export default function Player() {
             duration={duration()}
             onPlayPause={togglePlay}
             onPreviewSeek={previewSeek}
-            onSeek={commitSeek}
+            onSeek={seek}
             isDragging={isDragging()}
             onStartDrag={() => setIsDragging(true)}
             onCancelDrag={cancelDrag}

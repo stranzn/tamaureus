@@ -149,6 +149,7 @@ const Controls: Component<ControlsProps> = (props) => {
           </Slider.Track>
           {/* Thumb only visible on hover for that 'clean' look */}
           <Slider.Thumb 
+            aria-label="Position in the song"
             class="block w-3 h-3 rounded-full shadow-md bg-playing opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none focus-visible:opacity-100"
           />
         </Slider.Root>

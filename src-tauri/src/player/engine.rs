@@ -4,17 +4,18 @@
 use lofty::file::AudioFile;
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
 use rodio::cpal::{self, StreamError};
+use rodio::decoder::symphonia::SeekError as DecoderSeekError;
 use rodio::mixer::Mixer;
+use rodio::source::SeekError;
 use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink, Source};
 use souvlaki::{MediaPlayback, MediaPosition};
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, ErrorKind};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-use super::PlaybackState;
+use symphonia::core::errors::{Error as SymphoniaError, SeekErrorKind};
 
 const NO_OUTPUT: &str = "No audio output";
 
@@ -31,8 +32,8 @@ pub enum Event {
     Position(f32, u32),
     // the version the song was loaded with
     Ended(u32),
-    // paused, as the audio output is gone
-    Interrupted,
+    // paused, as the audio output is gone. The version
+    Interrupted(u32),
 }
 
 // ---- output ----
@@ -201,11 +202,24 @@ impl Outputs for Speakers {
 
 // A panic would end the whole thread it's on, and with it all sound until the app is restarted.
 // A damaged file can make a decoder panic. Like this, only the song ends
-fn catch<T>(f: impl FnOnce() -> T) -> Option<T> {
+pub fn catch<T>(f: impl FnOnce() -> T) -> Option<T> {
     catch_unwind(AssertUnwindSafe(f)).ok()
 }
 
-struct Song(Decoder<BufReader<File>>);
+struct Song {
+    decoder: Decoder<BufReader<File>>,
+    is_over: bool,
+}
+
+// some decoders can't go to the very end of a song, or past it
+fn is_past_end(e: &SeekError) -> bool {
+    let SeekError::SymphoniaDecoder(DecoderSeekError::Demuxer(e)) = e else { return false };
+    match e {
+        SymphoniaError::IoError(e) => e.kind() == ErrorKind::UnexpectedEof,
+        SymphoniaError::SeekError(kind) => matches!(kind, SeekErrorKind::OutOfRange),
+        _ => false,
+    }
+}
 
 impl Song {
     fn open(path: &str) -> Result<Self, String> {
@@ -218,7 +232,7 @@ impl Song {
         }
         catch(|| builder.with_seekable(true).build())
             .ok_or("Decoder crashed")?
-            .map(Song)
+            .map(|decoder| Self { decoder, is_over: false })
             .map_err(|e| format!("Decoder build failed: {e}"))
     }
 
@@ -226,9 +240,10 @@ impl Song {
         let mut song = Self::open(path)?;
         if !position.is_zero() {
             // Before it plays. Asking a sink to seek waits for the output, which may be gone
-            catch(|| song.0.try_seek(position))
-                .ok_or("Decoder crashed")?
-                .map_err(|e| format!("Seeking failed: {e}"))?;
+            match catch(|| song.decoder.try_seek(position)).ok_or("Decoder crashed")? {
+                Err(e) if is_past_end(&e) => song.is_over = true,
+                result => result.map_err(|e| format!("Seeking failed: {e}"))?,
+            }
         }
         Ok(song)
     }
@@ -236,7 +251,7 @@ impl Song {
     // not every file says how long it is
     fn duration(&self, path: &str) -> Duration {
         let read = || catch(|| lofty::read_from_path(path).ok()).flatten();
-        self.0
+        self.decoder
             .total_duration()
             .or_else(|| Some(read()?.properties().duration()))
             .unwrap_or_default()
@@ -246,22 +261,27 @@ impl Song {
 impl Iterator for Song {
     type Item = f32;
     fn next(&mut self) -> Option<f32> {
-        catch(|| self.0.next()).flatten()
+        if self.is_over {
+            return None;
+        }
+        let sample = catch(|| self.decoder.next()).flatten();
+        self.is_over = sample.is_none(); // not asked again, it may have crashed
+        sample
     }
 }
 
 impl Source for Song {
     fn current_span_len(&self) -> Option<usize> {
-        self.0.current_span_len()
+        self.decoder.current_span_len()
     }
     fn channels(&self) -> u16 {
-        self.0.channels()
+        self.decoder.channels()
     }
     fn sample_rate(&self) -> u32 {
-        self.0.sample_rate()
+        self.decoder.sample_rate()
     }
     fn total_duration(&self) -> Option<Duration> {
-        self.0.total_duration()
+        self.decoder.total_duration()
     }
 }
 
@@ -284,7 +304,8 @@ pub struct Engine {
     paused: bool,
     volume: f32,
     last_position: Duration, // for when there's no sink
-    was_active: bool,
+    is_active: bool, // it's audible, as of the last tick
+    end_told: bool,  // that the song in the sink ended
     idle_since: Instant,
     last_device_check: Instant,
     moved_from: Option<(String, Instant)>, // the default device before this one
@@ -303,7 +324,8 @@ impl Engine {
             paused: true,
             volume: 1.0,
             last_position: Duration::ZERO,
-            was_active: false,
+            is_active: false,
+            end_told: false,
             idle_since: Instant::now(),
             last_device_check: Instant::now(),
             moved_from: None,
@@ -329,6 +351,7 @@ impl Engine {
         }
         self.sink = Some(sink);
         self.sink_start = start;
+        self.end_told = false;
         self.idle_since = Instant::now();
         true
     }
@@ -353,7 +376,6 @@ impl Engine {
         self.track_version = self.version;
         self.paused = !autoplay;
         self.last_position = Duration::ZERO;
-        self.was_active = false;
         self.sink = None;
         if autoplay && !self.attach(song, Duration::ZERO) {
             self.paused = true;
@@ -376,9 +398,10 @@ impl Engine {
         if self.track.is_none() {
             return Ok(());
         }
-        if self.has_ended() {
+        // Once more. Unless it was paused in the moment it ended: then the next song is up
+        if self.has_ended() && self.end_told {
             self.sink = None;
-            self.last_position = Duration::ZERO; // once more
+            self.last_position = Duration::ZERO;
         }
         let was_paused = std::mem::replace(&mut self.paused, false);
         if self.sink.is_none() {
@@ -398,7 +421,14 @@ impl Engine {
         self.track = None;
         self.paused = true;
         self.last_position = Duration::ZERO;
-        self.was_active = false;
+    }
+
+    // after a crash in something of the above: keeps the song, and starts over with the output
+    pub fn recover(&mut self) {
+        self.last_position = catch(|| self.position()).unwrap_or(self.last_position);
+        let (sink, output) = (self.sink.take(), self.output.take());
+        catch(|| drop((sink, output)));
+        self.moved_from = None;
     }
 
     pub fn set_volume(&mut self, volume: f32) {
@@ -423,18 +453,10 @@ impl Engine {
         }
     }
 
-    pub fn position(&self) -> Duration {
+    fn position(&self) -> Duration {
         match &self.sink {
             Some(sink) => self.sink_start + sink.get_pos(),
             None => self.last_position,
-        }
-    }
-
-    pub fn state(&self) -> PlaybackState {
-        PlaybackState {
-            is_paused: self.paused,
-            is_empty: self.track.is_none() || self.has_ended(),
-            volume: self.volume,
         }
     }
 
@@ -500,7 +522,7 @@ impl Engine {
     }
 
     pub fn is_playing(&self) -> bool {
-        self.was_active
+        self.is_active
     }
 
     // call this often: what happened since the last time
@@ -509,16 +531,16 @@ impl Engine {
 
         if self.track.is_some() && !self.paused && self.sink.is_none() {
             self.paused = true;
-            self.was_active = false;
-            return Some(Event::Interrupted);
+            self.is_active = false;
+            return Some(Event::Interrupted(self.version));
         }
 
-        let is_active = !self.paused && self.sink.as_ref().is_some_and(|sink| !sink.empty());
-        // was playing last time and now there's nothing left of it: it ended by itself
-        let ended = self.was_active && !is_active && !self.paused;
-        self.was_active = is_active;
+        let is_playing = !self.paused && self.sink.is_some();
+        self.is_active = is_playing && !self.has_ended();
+        let ended = is_playing && !self.is_active && !self.end_told;
+        self.end_told |= ended;
 
-        if is_active {
+        if self.is_active {
             self.idle_since = Instant::now();
         } else if self.output.is_some() && self.idle_since.elapsed() > IDLE {
             self.last_position = if self.has_ended() { Duration::ZERO } else { self.position() };
@@ -529,7 +551,7 @@ impl Engine {
 
         if ended {
             Some(Event::Ended(self.track_version))
-        } else if is_active {
+        } else if self.is_active {
             Some(Event::Position(self.position().as_secs_f32(), self.version))
         } else {
             None
@@ -690,7 +712,7 @@ mod tests {
             device.set_devices(name, &["headphones", "speakers"]);
             let start = Instant::now();
             while start.elapsed() < UNPLUGGING + Duration::from_millis(200) {
-                assert_ne!(engine.tick(), Some(Event::Interrupted));
+                assert!(!matches!(engine.tick(), Some(Event::Interrupted(_))));
                 thread::sleep(Duration::from_millis(5));
             }
         }
@@ -698,12 +720,12 @@ mod tests {
         // unplugged. The other one can be the default a moment before that
         device.set_devices("speakers", &["headphones", "speakers"]);
         for _ in 0..30 {
-            assert_ne!(engine.tick(), Some(Event::Interrupted));
+            assert!(!matches!(engine.tick(), Some(Event::Interrupted(_))));
             thread::sleep(Duration::from_millis(5));
         }
         device.set_devices("speakers", &["speakers"]);
-        assert!(wait_for(&mut engine, |e| *e == Event::Interrupted));
-        assert!(engine.state().is_paused);
+        assert!(wait_for(&mut engine, |e| matches!(e, Event::Interrupted(_))));
+        assert!(engine.paused);
         let before = engine.position().as_secs_f32();
         assert!(before > 1.0);
 
@@ -714,7 +736,7 @@ mod tests {
         // new headphones aren't a reason to pause
         device.set_devices("headphones", &["headphones", "speakers"]);
         for _ in 0..50 {
-            assert_ne!(engine.tick(), Some(Event::Interrupted));
+            assert!(!matches!(engine.tick(), Some(Event::Interrupted(_))));
             thread::sleep(Duration::from_millis(5));
         }
         std::fs::remove_file(path).unwrap();
@@ -767,8 +789,74 @@ mod tests {
     }
 
     #[test]
-    fn a_crash_in_a_decoder_stays_there() {
+    fn a_crash_only_pauses() {
         assert_eq!(catch(|| -> u32 { panic!("on purpose") }), None);
+
+        let device = FakeDevice::default();
+        device.plug_in();
+        let mut engine = engine(&device);
+        let path = song("crash", 600);
+        engine.load(path.clone(), true).unwrap();
+        assert!(wait_for(&mut engine, PAST_ONE_SECOND));
+        engine.recover();
+        assert!(matches!(engine.tick(), Some(Event::Interrupted(_))));
+        let before = engine.position().as_secs_f32();
+        assert!(before > 1.0);
+        engine.resume().unwrap();
+        assert!(wait_for(&mut engine, |e| matches!(e, Event::Position(s, _) if *s > before)));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn going_to_the_very_end_ends_the_song() {
+        let device = FakeDevice::default();
+        device.plug_in();
+        let mut engine = engine(&device);
+        // a silent flac file, 2 seconds. Its decoder fails there, the one of wav doesn't
+        let flac = std::env::temp_dir().join(format!("tamaureus-end-{}.flac", std::process::id()));
+        std::fs::write(&flac, include_bytes!("silence.flac")).unwrap();
+        let flac = flac.to_string_lossy().into_owned();
+        let wav = song("very-end", 2);
+
+        for path in [&flac, &wav] {
+            for position in [2.0, 50.0] {
+                engine.load(path.clone(), true).unwrap();
+                engine.seek(position); // before the first tick
+                assert!(wait_for(&mut engine, |e| matches!(e, Event::Ended(_))));
+
+                // it ends once it plays, whether there already was an output for it or not
+                for has_output in [true, false] {
+                    engine.load(path.clone(), has_output).unwrap();
+                    engine.pause();
+                    engine.seek(position);
+                    assert_eq!(engine.tick(), None);
+                    engine.resume().unwrap();
+                    assert!(wait_for(&mut engine, |e| {
+                        assert!(!matches!(e, Event::Position(s, _) if *s < 1.9));
+                        matches!(e, Event::Ended(_))
+                    }));
+                }
+            }
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn paused_in_the_moment_it_ends() {
+        let device = FakeDevice::default();
+        device.plug_in();
+        let mut engine = engine(&device);
+        let path = song("last-moment", 1);
+        engine.load(path.clone(), true).unwrap();
+        while !engine.has_ended() {
+            thread::sleep(Duration::from_millis(1));
+        }
+        engine.pause();
+        assert_eq!(engine.tick(), None);
+        engine.resume().unwrap(); // the next song, not this one again
+        assert!(matches!(engine.tick(), Some(Event::Ended(_))));
+        assert_eq!(engine.tick(), None);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
@@ -805,7 +893,7 @@ mod tests {
         let before = engine.position().as_secs_f32();
         // goes on from the same place
         assert!(wait_for(&mut engine, |e| {
-            assert_ne!(*e, Event::Interrupted);
+            assert!(!matches!(e, Event::Interrupted(_)));
             matches!(e, Event::Position(s, _) if *s > before)
         }));
         assert_eq!(*device.opened.lock().unwrap(), 2);
@@ -825,7 +913,7 @@ mod tests {
         engine.seek(300.0); // used to wait forever
         assert!((engine.position().as_secs_f32() - 300.0).abs() < 0.1);
         assert!(wait_for(&mut engine, |e| {
-            assert_ne!(*e, Event::Interrupted);
+            assert!(!matches!(e, Event::Interrupted(_)));
             matches!(e, Event::Position(s, 2) if *s > 300.5)
         }));
         assert_eq!(*device.opened.lock().unwrap(), 2);
@@ -866,9 +954,9 @@ mod tests {
         assert!(wait_for(&mut engine, PAST_ONE_SECOND));
 
         device.unplug();
-        assert!(wait_for(&mut engine, |e| *e == Event::Interrupted));
+        assert!(wait_for(&mut engine, |e| matches!(e, Event::Interrupted(_))));
         assert_eq!(engine.tick(), None);
-        assert!(engine.state().is_paused);
+        assert!(engine.paused);
         let before = engine.position().as_secs_f32();
         assert!(before > 1.0);
         assert!(!engine.load(path.clone(), true).unwrap().playing); // doesn't hang
