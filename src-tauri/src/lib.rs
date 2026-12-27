@@ -201,6 +201,7 @@ pub fn run() {
             player::stop_track,
             player::set_volume,
             player::seek_track,
+            player::get_sound,
             // downloader functions
             utils::ytdlp_controller::get_download_dependencies,
             utils::ytdlp_controller::install_download_tool,

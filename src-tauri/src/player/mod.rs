@@ -1,10 +1,13 @@
 mod engine;
+mod tap;
 
 use engine::{catch, Engine, Event, Loaded};
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tap::Tap;
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
 
 use crate::media_controls::NowPlaying;
 
@@ -20,15 +23,17 @@ pub enum AudioCommand {
 
 pub struct AudioPlayer {
     pub tx: Sender<AudioCommand>,
+    tap: Arc<Tap>,
 }
 
-fn start_audio_thread(app_handle: AppHandle) -> Sender<AudioCommand> {
+fn start_audio_thread(app_handle: AppHandle, tap: Arc<Tap>) -> Sender<AudioCommand> {
     let (tx, rx) = channel::<AudioCommand>();
 
     thread::spawn(move || {
         // Made here, and never used anywhere else: an audio output can't move to another thread.
         // The rest of the app sends commands
         let mut engine = Engine::new(Box::new(engine::Speakers));
+        engine.tap = tap;
 
         loop {
             // right away when there's a command. Otherwise often enough for the position on screen
@@ -81,8 +86,9 @@ fn start_audio_thread(app_handle: AppHandle) -> Sender<AudioCommand> {
 
 impl AudioPlayer {
     pub fn new(app_handle: AppHandle) -> Self {
-        let tx = start_audio_thread(app_handle);
-        Self { tx }
+        let tap = Arc::new(Tap::default());
+        let tx = start_audio_thread(app_handle, tap.clone());
+        Self { tx, tap }
     }
 
     // sends a command and waits for its answer
@@ -134,4 +140,10 @@ pub fn set_volume(volume: f32, player: State<'_, AudioPlayer>) {
 #[tauri::command]
 pub fn seek_track(seconds: f32, player: State<'_, AudioPlayer>) {
     let _ = player.tx.send(AudioCommand::Seek(seconds));
+}
+
+// for the visualizer, which asks for every picture it draws. See tap.rs
+#[tauri::command]
+pub fn get_sound(player: State<'_, AudioPlayer>) -> Response {
+    Response::new(player.tap.read_bytes())
 }

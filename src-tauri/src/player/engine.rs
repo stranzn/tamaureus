@@ -9,6 +9,7 @@ use rodio::mixer::Mixer;
 use rodio::source::SeekError;
 use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink, Source};
 use souvlaki::{MediaPlayback, MediaPosition};
+use super::tap::{Tap, Tapped};
 use std::fs::File;
 use std::io::{BufReader, ErrorKind};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -293,6 +294,7 @@ const UNPLUGGING: Duration = Duration::from_millis(1500);
 const IDLE: Duration = Duration::from_millis(if cfg!(test) { 300 } else { 10_000 });
 
 pub struct Engine {
+    pub tap: Arc<Tap>, // what's playing, for the visualizer
     outputs: Box<dyn Outputs>,
     output: Option<Output>, // None while nothing plays
     sink: Option<Sink>,     // plays `track` on it
@@ -314,6 +316,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(outputs: Box<dyn Outputs>) -> Self {
         Self {
+            tap: Default::default(),
             outputs,
             output: None,
             sink: None,
@@ -345,7 +348,7 @@ impl Engine {
         let sink = Sink::connect_new(&output.mixer);
         sink.set_volume(self.volume);
         sink.pause();
-        sink.append(song);
+        sink.append(Tapped::new(song, self.tap.clone()));
         if !self.paused {
             sink.play();
         }
