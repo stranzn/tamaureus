@@ -240,14 +240,20 @@ pub(super) fn derive_track_info(meta: &YtdlpMetadata) -> (String, String, String
     (title, artist, album)
 }
 
+const MAX_NAME: usize = 255; // bytes in the name of a file, on Linux
+// for the artist and for the title: together, with a number and the extension, they have to fit
+const MAX_PART: usize = 110;
+
 // safe on every platform: strips characters Windows/macOS/Linux reject, trailing dots and
-// spaces (Windows), reserved device names, and caps the length
+// spaces (Windows), reserved device names, and caps the length. In bytes, as Linux does: a
+// Japanese letter is 3 of them
 pub(crate) fn sanitize_filename(name: &str) -> String {
     const RESERVED: &[&str] = &[
         "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
         "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     ];
 
+    let mut length = 0;
     let replaced: String = name
         .chars()
         .map(|c| match c {
@@ -255,7 +261,10 @@ pub(crate) fn sanitize_filename(name: &str) -> String {
             c if c.is_control() => '_',
             c => c,
         })
-        .take(120)
+        .take_while(|c| {
+            length += c.len_utf8();
+            length <= MAX_PART
+        })
         .collect();
 
     let trimmed = replaced
@@ -287,13 +296,21 @@ pub(super) async fn move_file(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+pub(crate) fn unique_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
     let first = dir.join(format!("{stem}.{ext}"));
     if !first.exists() {
         return first;
     }
     (2..)
-        .map(|n| dir.join(format!("{stem} ({n}).{ext}")))
+        .map(|n| {
+            let end = format!(" ({n}).{ext}");
+            // a long name has to make room for the number
+            let mut length = stem.len().min(MAX_NAME.saturating_sub(end.len()));
+            while !stem.is_char_boundary(length) {
+                length -= 1;
+            }
+            dir.join(format!("{}{end}", &stem[..length]))
+        })
         .find(|p| !p.exists())
         .expect("unbounded search always finds a free name")
 }
@@ -901,7 +918,21 @@ mod tests {
         assert_eq!(sanitize_filename("con"), "_con");
         assert_eq!(sanitize_filename("   "), "Unknown");
         assert_eq!(sanitize_filename("tab\there"), "tab_here");
-        assert_eq!(sanitize_filename(&"x".repeat(500)).len(), 120);
+        assert_eq!(sanitize_filename(&"x".repeat(500)).len(), MAX_PART);
+        assert_eq!(sanitize_filename(&"あ".repeat(500)), "あ".repeat(MAX_PART / 3));
+    }
+
+    #[test]
+    fn a_long_name_makes_room_for_its_number() {
+        let dir = std::env::temp_dir().join(format!("tamaureus-long-name-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let stem = "あ".repeat(83); // 249 bytes
+        let first = unique_path(&dir, &stem, "mp3");
+        assert_eq!(first, dir.join(format!("{stem}.mp3")));
+        std::fs::write(&first, "").unwrap();
+        let second = unique_path(&dir, &stem, "mp3");
+        assert_eq!(second, dir.join(format!("{} (2).mp3", "あ".repeat(82))));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -7,6 +7,7 @@ use lofty::probe::Probe;
 use lofty::tag::{ItemKey, ItemValue, Tag, TagItem, TagType};
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::models::ExtractedTrack;
 
@@ -120,8 +121,11 @@ pub fn update_tags(before: &ExtractedTrack, after: &ExtractedTrack) -> Result<Op
     // In a copy that then takes its place: tags are at the start of the file, so changing them
     // moves the sound, and the player reads the file while it plays. It keeps the old one open.
     // Also, the song isn't lost when this is interrupted. Same extension, as that tells the kind
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let copy = path.with_file_name(format!(".editing-{}-{name}", std::process::id()));
+    // of the file. Not the whole name, a long one would get too long
+    static EDITS: AtomicU32 = AtomicU32::new(0);
+    let edit = EDITS.fetch_add(1, Ordering::Relaxed);
+    let ext = path.extension().unwrap_or_default().to_string_lossy();
+    let copy = path.with_file_name(format!(".editing-{}-{edit}.{ext}", std::process::id()));
     let result = fs::copy(path, &copy)
         .map_err(|e| e.to_string())
         .and_then(|_| write_fields(&copy, fields))
