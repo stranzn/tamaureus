@@ -69,16 +69,23 @@ pub async fn delete_track_file(app: AppHandle, src_file: String) -> Result<Strin
         return Err(format!("file does not exist: {}", src_path.display()));
     }
  
-    match fs::remove_file(src_path) {
-        Ok(_) => {
-            println!("successfully deleted {}", src_path.display());
-            Ok(format!("deleted {}", src_path.display()))
-        }
-        Err(e) => {
-            println!("failed to delete {}: {}", src_path.display(), e);
-            Err(format!("failed to delete {}: {}", src_path.display(), e))
-        }
+    let path = src_path.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || move_to_trash(&path))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(format!("deleted {}", src_path.display()))
+}
+
+fn move_to_trash(path: &Path) -> Result<(), String> {
+    #[allow(unused_mut)]
+    let mut trash = trash::TrashContext::default();
+    // the other way asks the Finder, which needs the user's permission and makes a sound
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        trash.set_delete_method(DeleteMethod::NsFileManager);
     }
+    trash.delete(path).map_err(|e| e.to_string())
 }
 
 #[derive(serde::Serialize)]

@@ -39,6 +39,8 @@ hex = "0.4"
 flate2 = "1.1.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
+trash = "5.4"
+
 # same version as tauri uses, so the window handle has the same type
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm"] }

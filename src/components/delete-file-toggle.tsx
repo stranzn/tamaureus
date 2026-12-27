@@ -1,8 +1,9 @@
 import { onMount } from "solid-js";
 import SettingSwitch from "./setting-switch";
+import { TRASH } from "../utils/platform";
 import { deleteFilesOnRemove, toggleDeleteFilesOnRemove, loadSettings } from "../store/settingsStore";
 
-// whether removing a song from the library also deletes the underlying file from disk.
+// whether removing a song from the library also moves its file to the trash.
 // backed by rust settings.txt.
 export default function DeleteFilesToggle() {
   onMount(() => {
@@ -12,7 +13,7 @@ export default function DeleteFilesToggle() {
   return (
     <SettingSwitch
       label="Also delete the file when removing a song"
-      description="Removes the song from your computer too, not only from the library. This can't be undone"
+      description={`Moves the song's file to the ${TRASH}, and doesn't only remove it from the library`}
       checked={deleteFilesOnRemove()}
       onToggle={toggleDeleteFilesOnRemove}
     />

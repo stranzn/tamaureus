@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { invoke } from "@tauri-apps/api/core";
-import { open, ask } from "@tauri-apps/plugin-dialog";
+import { open, ask, message } from "@tauri-apps/plugin-dialog";
 import { editSong } from "../store/songEditStore";
 import { musicUpload } from "../components/modals/music_upload";
 import { playerStore } from "../store/playerStore";
@@ -10,6 +10,7 @@ import { queueStore } from "../store/queueStore";
 import { deleteFilesOnRemove } from "../store/settingsStore";
 import { loadPlaylists, playlists, setPlaylistPinned, setPlaylists } from "../store/playlistStore";
 import { albums, loadSongs, setAlbums, setTracks, songsLoaded, tracks } from "../store/libraryStore";
+import { TRASH } from "../utils/platform";
 import { PushPin, PushPinSlash } from "../components/icons";
 
 // visibleTracks: the songs the page shows, which is what plays when one is clicked
@@ -85,7 +86,7 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
 
     const confirmed = await ask(
       deleteFilesOnRemove()
-        ? `Are you sure you want to delete "${track.title}"?\nThis will delete the file from your system.`
+        ? `Are you sure you want to delete "${track.title}"?\nIts file goes to the ${TRASH}.`
         : `Remove "${track.title}" from your library?`,
       { title: "Delete song", kind: "warning" },
     );
@@ -104,7 +105,14 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
       await queueStore.handleTrackDeleted(currentRemoved);
 
       if (deleteFilesOnRemove()) {
-        await invoke("delete_track_file", { srcFile: track.file_path }); // deletes track from filesystem
+        try {
+          await invoke("delete_track_file", { srcFile: track.file_path });
+        } catch (err) {
+          await message(
+            `"${track.title}" isn't in your library anymore, but its file couldn't be moved to the ${TRASH}.\n\n${err}`,
+            { title: "Delete song", kind: "warning" },
+          );
+        }
       }
     } catch (err) {
       console.error("failed to delete:", err);
