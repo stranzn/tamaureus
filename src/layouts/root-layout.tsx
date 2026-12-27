@@ -1,5 +1,6 @@
 import { onCleanup, onMount, ParentComponent, Show } from "solid-js";
-import { useLocation } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { listen } from "@tauri-apps/api/event";
 import Menu from "../components/menu";
 import Player from "../components/player";
 import QueueSidebar from "../components/QueueSidebar";
@@ -8,13 +9,34 @@ import TitleBar from "../components/title-bar";
 import EditSongWindow from "../components/modals/edit-song";
 import { sidePanel } from "../store/sidePanelStore";
 import { playerStore } from "../store/playerStore";
+import { hasDialog } from "../store/dialogStore";
 import { onSpace } from "../utils/keyboard";
+import { isMac } from "../utils/platform";
 import "./index.css";
 
 const RootLayout: ParentComponent = (props) => {
     onMount(() => onCleanup(onSpace(playerStore.togglePlay)));
     
     const location = useLocation();
+    const navigate = useNavigate();
+
+    // Cmd+, comes from the menu of macOS, see window.rs
+    const openSettings = () => {
+        if (!hasDialog()) navigate("/settings");
+    };
+    onMount(() => {
+        const listening = listen("open_settings", openSettings);
+        onCleanup(() => void listening.then((stop) => stop()));
+
+        if (isMac) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (!e.ctrlKey || e.shiftKey || e.altKey || e.key !== ",") return;
+            e.preventDefault();
+            openSettings();
+        };
+        document.addEventListener("keydown", onKeyDown);
+        onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+    });
     
     // Check if the current route is the setup page
     const isSetup = () => location.pathname === "/setup";

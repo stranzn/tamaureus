@@ -1,9 +1,7 @@
-import { createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
+import { createEffect, createRoot } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ask } from "@tauri-apps/plugin-dialog";
 import { setDownloadsWaiting } from "./downloadStatus";
 import { loadSongs } from "./libraryStore";
 import { loadPlaylists } from "./playlistStore";
@@ -858,44 +856,16 @@ function isWaiting(): boolean {
   });
 }
 
-async function confirmClose(): Promise<boolean> {
-  const count = unsaved();
-  return ask(
-    count === 1
-      ? "1 download isn't in your library yet. It's lost if you close the app now."
-      : `${count} downloads aren't in your library yet. They're lost if you close the app now.`,
-    {
-      title: "Close Tamaureus?",
-      kind: "warning",
-      okLabel: "Close anyway",
-      cancelLabel: "Keep it open",
-    },
-  );
-}
-
 function watchUnsaved(): void {
   createRoot(() => {
     createEffect(() => setDownloadsWaiting(isWaiting()));
 
-    // only while there's something to lose: the window closes as usual otherwise
-    const hasUnsaved = createMemo(() => unsaved() > 0);
-    createEffect(
-      on(hasUnsaved, (hasUnsaved) => {
-        if (!hasUnsaved) return;
-        let asking = false;
-        const listening = getCurrentWindow().onCloseRequested(async (event) => {
-          // pressed again while the question is open
-          if (asking) return event.preventDefault();
-          asking = true;
-          try {
-            if (!(await confirmClose())) event.preventDefault();
-          } finally {
-            asking = false;
-          }
-        });
-        onCleanup(() => listening.then((stop) => stop()));
-      }),
-    );
+    // the app asks before it quits, see window.rs
+    createEffect(() => {
+      invoke("set_unsaved_downloads", { count: unsaved() }).catch((e) =>
+        console.error("Reporting unsaved downloads failed:", e),
+      );
+    });
   });
 }
 

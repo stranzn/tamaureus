@@ -5,11 +5,13 @@ mod player;
 mod user_config;
 mod utils;
 mod waveform;
+mod window;
 
 use crate::player::AudioPlayer;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::str::FromStr;
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 
 fn get_db_path(app: &tauri::AppHandle) -> String {
     let path = app
@@ -38,13 +40,38 @@ pub fn run() {
         window.decorations = true;
         window.title_bar_style = tauri::TitleBarStyle::Overlay;
         window.hidden_title = true;
+        // Otherwise macOS stops the page a few minutes after the window is hidden, and with it
+        // the media keys and the next song
+        window.background_throttling =
+            Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
         // in the middle of the title bar's height
         window.traffic_light_position =
             Some(tauri::utils::config::LogicalPosition { x: 18.0, y: 26.0 });
     }
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
+        // First, so a second Tamaureus stops here: the two would delete each other's downloads
+        // and play at the same time
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| window::show(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED)
+                .build(),
+        )
+        .on_window_event(window::on_event);
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(window::menu).on_menu_event(|app, event| {
+        use tauri::Emitter;
+        if event.id() == "settings" {
+            window::show(app);
+            let _ = app.emit("open_settings", ());
+        }
+    });
+
+    builder
+        .manage(window::Closing::default())
         .setup(|app| {
             let db_url = get_db_path(&app.handle());
 
@@ -75,6 +102,9 @@ pub fn run() {
             };
 
             app.manage(state);
+
+            #[cfg(target_os = "macos")]
+            window::ask_before_quitting(app.handle());
 
             // Manage audio player
             let audio_player = AudioPlayer::new(app.handle().clone());
@@ -144,6 +174,7 @@ pub fn run() {
             utils::read_file_as_base64,
             utils::delete_track_file,
             utils::get_music_folder,
+            window::set_unsaved_downloads,
             // player functions
             player::play_track,
             player::load_track,
@@ -164,6 +195,13 @@ pub fn run() {
             utils::download_track::confirm_track_import,
             utils::download_track::discard_pending_download,
         ])
-        .run(context)
-        .expect("error running tauri application");
+        .build(context)
+        .expect("error running tauri application")
+        .run(|_app, _event| {
+            // a click on the Dock icon
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                window::show(_app);
+            }
+        });
 }
