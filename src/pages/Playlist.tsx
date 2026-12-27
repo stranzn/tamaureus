@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMemo, createSignal, onMount, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { message, open } from "@tauri-apps/plugin-dialog";
 import { playerStore } from "../store/playerStore";
 import PlaylistHeader from "../components/playlist/PlaylistHeader";
 import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
@@ -219,16 +219,21 @@ function PlaylistView(props: { id: number }) {
         description: draftDescription() || null,
         coverPath: draftCoverPath() || null,
         trackIds: draftTracks().map((t) => t.id),
+        knownIds: playlistTracks().map((t) => t.id),
       });
 
       loadPlaylists();
+      // a download may have added songs in the meantime
+      const savedTracks = await invoke<any[]>("get_playlist_tracks", {
+        playlistId: props.id,
+      }).catch(() => [...draftTracks()]);
 
       // Commit drafts → real state
       setPlaylistName(draftName());
       setDescription(draftDescription());
       setCoverPath(draftCoverPath());
       setCoverAssetUrl(draftCoverAssetUrl());
-      setPlaylistTracks([...draftTracks()]);
+      setPlaylistTracks(savedTracks);
 
       setSaveSuccess(true);
       setTimeout(() => {
@@ -238,6 +243,7 @@ function PlaylistView(props: { id: number }) {
       }, 1200);
     } catch (err) {
       console.error("Failed to save:", err);
+      void message(String(err), { title: "The playlist couldn't be saved", kind: "warning" });
     } finally {
       setIsSaving(false);
     }

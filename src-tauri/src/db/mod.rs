@@ -113,6 +113,33 @@ async fn link_artists(
     Ok(())
 }
 
+fn playlist_err(e: sqlx::Error) -> String {
+    match e.as_database_error() {
+        Some(e) if e.is_unique_violation() => "There's already a playlist with this name".into(),
+        _ => db_err(e),
+    }
+}
+
+async fn insert_playlist_tracks(
+    conn: &mut SqliteConnection,
+    playlist_id: i64,
+    track_ids: &[i64],
+) -> Result<(), String> {
+    for (position, track_id) in track_ids.iter().enumerate() {
+        let pos = position as i64;
+        sqlx::query!(
+            "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)",
+            playlist_id,
+            track_id,
+            pos
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| format!("Failed to add song {} to the playlist: {}", pos + 1, e))?;
+    }
+    Ok(())
+}
+
 async fn track_fields(
     conn: &mut SqliteConnection,
     track_id: i64,
@@ -394,29 +421,19 @@ impl Database {
         cover_path: Option<String>,
         track_ids: Vec<i64>,
     ) -> Result<i64, String> {
+        let mut tx = self.db.begin().await.map_err(db_err)?;
         let playlist_id = sqlx::query_scalar!(
             "INSERT INTO playlists (name, description, cover_path) VALUES (?, ?, ?) RETURNING id",
             name,
             description,
             cover_path
         )
-        .fetch_one(&self.db)
+        .fetch_one(&mut *tx)
         .await
-        .map_err(|e| format!("Failed to create playlist: {}", e))?;
+        .map_err(playlist_err)?;
 
-        for (position, track_id) in track_ids.iter().enumerate() {
-            let pos = position as i64;
-            sqlx::query!(
-                "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)",
-                playlist_id,
-                track_id,
-                pos
-            )
-            .execute(&self.db)
-            .await
-            .map_err(|e| format!("Failed to insert playlist track at position {}: {}", pos, e))?;
-        }
-
+        insert_playlist_tracks(&mut tx, playlist_id, &track_ids).await?;
+        tx.commit().await.map_err(db_err)?;
         Ok(playlist_id)
     }
 
@@ -484,15 +501,20 @@ impl Database {
     }
 
     // Delete + re-insert is the cleanest way to handle reordering without
-    // fighting the UNIQUE(playlist_id, position) constraint
+    // fighting the UNIQUE(playlist_id, position) constraint.
+    // known_ids: the songs that were in it when the user started editing. A download can add
+    // more in the meantime, those stay in it, at the end
     pub async fn update_playlist(
         &self,
         id: i64,
         name: String,
         description: Option<String>,
         cover_path: Option<String>,
-        track_ids: Vec<i64>,
+        mut track_ids: Vec<i64>,
+        known_ids: Vec<i64>,
     ) -> Result<(), String> {
+        // all of it or nothing, otherwise an error halfway would lose the songs after it
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
         sqlx::query!(
             "UPDATE playlists
             SET name = ?, description = ?, cover_path = ?, updated_at = unixepoch()
@@ -502,29 +524,29 @@ impl Database {
             cover_path,
             id
         )
-        .execute(&self.db)
+        .execute(&mut *tx)
         .await
-        .map_err(|e| format!("Failed to update playlist: {}", e))?;
+        .map_err(playlist_err)?;
 
-        sqlx::query!("DELETE FROM playlist_tracks WHERE playlist_id = ?", id)
-            .execute(&self.db)
-            .await
-            .map_err(|e| format!("Failed to clear old tracks: {}", e))?;
-
-        for (position, track_id) in track_ids.iter().enumerate() {
-            let pos = position as i64;
-            sqlx::query!(
-                "INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)",
-                id,
-                track_id,
-                pos
-            )
-            .execute(&self.db)
-            .await
-            .map_err(|e| format!("Failed to insert track at position {}: {}", pos, e))?;
+        let current: Vec<i64> = sqlx::query_scalar(
+            "SELECT track_id FROM playlist_tracks WHERE playlist_id = ? ORDER BY position",
+        )
+        .bind(id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        for track_id in current {
+            if !known_ids.contains(&track_id) && !track_ids.contains(&track_id) {
+                track_ids.push(track_id);
+            }
         }
 
-        Ok(())
+        sqlx::query!("DELETE FROM playlist_tracks WHERE playlist_id = ?", id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        insert_playlist_tracks(&mut tx, id, &track_ids).await?;
+        tx.commit().await.map_err(db_err)
     }
 
     pub async fn delete_playlist(&self, id: i64) -> Result<(), String> {
@@ -624,9 +646,10 @@ pub async fn update_playlist(
     description: Option<String>,
     cover_path: Option<String>,
     track_ids: Vec<i64>,
+    known_ids: Vec<i64>,
 ) -> Result<(), String> {
     state
-        .update_playlist(id, name, description, cover_path, track_ids)
+        .update_playlist(id, name, description, cover_path, track_ids, known_ids)
         .await
 }
 
@@ -817,6 +840,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn saving_a_playlist_never_loses_songs() {
+        let lib = test_library().await;
+        let mut ids = Vec::new();
+        for title in ["1", "2", "3", "4"] {
+            ids.push(lib.add_track(song(title, "A")).await.unwrap());
+        }
+        let [a, b, c, d] = ids[..] else { unreachable!() };
+        let songs = async |id| -> Vec<i64> {
+            lib.get_playlist_tracks(id).await.unwrap().iter().map(|t| t.id).collect()
+        };
+        let id = lib.save_playlist("P".into(), None, None, vec![a, b, c]).await.unwrap();
+
+        // fails at the second song: everything stays as it was
+        let known = vec![a, b, c];
+        let failed = lib.update_playlist(id, "New".into(), None, None, vec![c, 999, a], known.clone());
+        assert!(failed.await.is_err());
+        assert_eq!(songs(id).await, [a, b, c]);
+        assert_eq!(lib.get_playlist(id).await.unwrap().name, "P");
+        assert!(lib.save_playlist("Half".into(), None, None, vec![a, 999]).await.is_err());
+        assert_eq!(count(&lib, "playlists WHERE is_system = 0").await, 1);
+
+        // a download added d while b was removed
+        lib.add_to_playlist(id, d, 3).await.unwrap();
+        lib.update_playlist(id, "P".into(), None, None, vec![c, a], known).await.unwrap();
+        assert_eq!(songs(id).await, [c, a, d]);
+
+        let taken = lib.save_playlist("p".into(), None, None, vec![]).await.unwrap_err();
+        assert_eq!(taken, "There's already a playlist with this name");
+    }
+
+    #[tokio::test]
     async fn pinned_playlists_keep_the_order_they_were_pinned_in() {
         async fn pinned(lib: &Database) -> Vec<String> {
             let mut all = lib.get_playlists_with_previews().await.unwrap();
@@ -839,7 +893,7 @@ mod tests {
 
         // pinning again or editing changes nothing
         lib.set_playlist_pinned(c, true).await.unwrap();
-        lib.update_playlist(a, "A2".into(), None, None, vec![]).await.unwrap();
+        lib.update_playlist(a, "A2".into(), None, None, vec![], vec![]).await.unwrap();
         assert_eq!(pinned(&lib).await, ["C", "A2", "B"]);
 
         // unpinned and pinned again: goes to the end
