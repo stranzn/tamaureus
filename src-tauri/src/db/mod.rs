@@ -469,19 +469,20 @@ impl Database {
     }
 
     // Adds one song at a position, or at the end if that's taken because the playlist was
-    // changed in the meantime. Does nothing if the song is already in it. Positions may have
-    // gaps, so songs can be added in any order and still end up in the right one
+    // changed in the meantime. None = at the end. Does nothing if the song is already in it.
+    // Positions may have gaps, so songs can be added in any order and still end up in the right one
     pub async fn add_to_playlist(
         &self,
         playlist_id: i64,
         track_id: i64,
-        position: i64,
+        position: Option<i64>,
     ) -> Result<(), String> {
         sqlx::query(
             "INSERT INTO playlist_tracks (playlist_id, track_id, position)
              SELECT ?1, ?2, CASE
-                 WHEN EXISTS (SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND position = ?3)
-                 THEN (SELECT MAX(position) + 1 FROM playlist_tracks WHERE playlist_id = ?1)
+                 WHEN ?3 IS NULL
+                   OR EXISTS (SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND position = ?3)
+                 THEN (SELECT COALESCE(MAX(position) + 1, 0) FROM playlist_tracks WHERE playlist_id = ?1)
                  ELSE ?3 END
              WHERE NOT EXISTS (
                  SELECT 1 FROM playlist_tracks WHERE playlist_id = ?1 AND track_id = ?2)",
@@ -493,6 +494,15 @@ impl Database {
         .await
         .map(|_| ())
         .map_err(db_err)
+    }
+
+    // the ids of the playlists this song is in
+    pub async fn get_playlists_with_track(&self, track_id: i64) -> Result<Vec<i64>, String> {
+        sqlx::query_scalar("SELECT playlist_id FROM playlist_tracks WHERE track_id = ?")
+            .bind(track_id)
+            .fetch_all(&self.db)
+            .await
+            .map_err(db_err)
     }
 
     // Returns tracks in position order
@@ -681,9 +691,17 @@ pub async fn add_to_playlist(
     state: tauri::State<'_, Database>,
     playlist_id: i64,
     track_id: i64,
-    position: i64,
+    position: Option<i64>,
 ) -> Result<(), String> {
     state.add_to_playlist(playlist_id, track_id, position).await
+}
+
+#[tauri::command]
+pub async fn get_playlists_with_track(
+    state: tauri::State<'_, Database>,
+    track_id: i64,
+) -> Result<Vec<i64>, String> {
+    state.get_playlists_with_track(track_id).await
 }
 
 #[tauri::command]
@@ -871,7 +889,7 @@ mod tests {
         assert_eq!(count(&lib, "playlists WHERE is_system = 0").await, 1);
 
         // a download added d while b was removed
-        lib.add_to_playlist(id, d, 3).await.unwrap();
+        lib.add_to_playlist(id, d, Some(3)).await.unwrap();
         lib.update_playlist(id, "P".into(), None, None, vec![c, a], known).await.unwrap();
         assert_eq!(songs(id).await, [c, a, d]);
 
@@ -988,16 +1006,40 @@ mod tests {
         }
         let playlist = lib.find_or_create_playlist("Mix").await.unwrap().id;
         for (track, position) in [(2, 5), (0, 0), (1, 3), (0, 9)] {
-            lib.add_to_playlist(playlist, ids[track], position).await.unwrap();
+            lib.add_to_playlist(playlist, ids[track], Some(position)).await.unwrap();
         }
         // taken: goes to the end
-        lib.add_to_playlist(playlist, ids[3], 3).await.unwrap();
+        lib.add_to_playlist(playlist, ids[3], Some(3)).await.unwrap();
 
         let titles: Vec<String> =
             lib.get_playlist_tracks(playlist).await.unwrap().into_iter().map(|t| t.title).collect();
         assert_eq!(titles, ["1", "2", "3", "4"]);
         // the playlist was deleted during the downloads
-        assert!(lib.add_to_playlist(99, ids[0], 0).await.is_err());
+        assert!(lib.add_to_playlist(99, ids[0], Some(0)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn without_a_position_a_song_goes_to_the_end() {
+        let lib = test_library().await;
+        let mut ids = Vec::new();
+        for title in ["1", "2", "3"] {
+            ids.push(lib.add_track(song(title, "A")).await.unwrap());
+        }
+        let playlist = lib.find_or_create_playlist("Mix").await.unwrap().id;
+        let other = lib.find_or_create_playlist("Other").await.unwrap().id;
+        // empty, after a gap, and one that's already in it
+        lib.add_to_playlist(playlist, ids[0], None).await.unwrap();
+        lib.add_to_playlist(playlist, ids[1], Some(7)).await.unwrap();
+        lib.add_to_playlist(playlist, ids[2], None).await.unwrap();
+        lib.add_to_playlist(playlist, ids[0], None).await.unwrap();
+
+        let titles: Vec<String> =
+            lib.get_playlist_tracks(playlist).await.unwrap().into_iter().map(|t| t.title).collect();
+        assert_eq!(titles, ["1", "2", "3"]);
+
+        assert_eq!(lib.get_playlists_with_track(ids[0]).await.unwrap(), [playlist]);
+        lib.add_to_playlist(other, ids[0], None).await.unwrap();
+        assert_eq!(lib.get_playlists_with_track(ids[0]).await.unwrap().len(), 2);
     }
 
     #[tokio::test]
@@ -1009,15 +1051,15 @@ mod tests {
         }
         let first = lib.find_or_create_playlist("Mix").await.unwrap();
         assert_eq!(first.next_position, 0);
-        lib.add_to_playlist(first.id, ids[0], 0).await.unwrap();
-        lib.add_to_playlist(first.id, ids[1], 1).await.unwrap();
+        lib.add_to_playlist(first.id, ids[0], Some(0)).await.unwrap();
+        lib.add_to_playlist(first.id, ids[1], Some(1)).await.unwrap();
 
         // later: a new song at the start of the downloaded playlist, and one at the end
         let again = lib.find_or_create_playlist(" mix ").await.unwrap();
         assert_eq!((again.id, again.next_position), (first.id, 2));
         for (track, position) in [(3, 3), (2, 0), (0, 1), (1, 2)] {
             let position = again.next_position + position;
-            lib.add_to_playlist(again.id, ids[track], position).await.unwrap();
+            lib.add_to_playlist(again.id, ids[track], Some(position)).await.unwrap();
         }
         let songs = lib.get_playlist_tracks(first.id).await.unwrap();
         let titles: Vec<&str> = songs.iter().map(|t| t.title.as_str()).collect();

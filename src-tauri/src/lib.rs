@@ -164,6 +164,7 @@ pub fn run() {
             db::save_playlist,
             db::find_or_create_playlist,
             db::add_to_playlist,
+            db::get_playlists_with_track,
             db::update_playlist,
             db::delete_playlist,
             db::set_playlist_pinned,

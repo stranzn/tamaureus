@@ -4,6 +4,7 @@ import { Books, Headphones, GearSix, DownloadSimple, PushPinSlash } from "./icon
 import { Tooltip } from "@kobalte/core/tooltip";
 import ContextMenu from "./context-menu";
 import PlaylistCover from "./playlist/PlaylistCover";
+import { focusMode } from "../store/focusStore";
 import { downloadsWaiting } from "../store/downloadStatus";
 import { loadPlaylists, pinnedPlaylists, setPlaylistPinned } from "../store/playlistStore";
 import type { Playlist } from "../types/library";
@@ -133,8 +134,8 @@ export default function Sidebar() {
                       class="w-full h-full"
                     />
                   </Tooltip.Trigger>
-                  {/* it would cover the right-click menu */}
-                  <Show when={!contextMenu()}>
+                  {/* it would cover the right-click menu, and stay behind in focus mode */}
+                  <Show when={!contextMenu() && !focusMode()}>
                     {/* in a portal, as the scroll area would cut it off */}
                     <Tooltip.Portal>
                       <Tooltip.Content

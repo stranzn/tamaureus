@@ -1,12 +1,14 @@
 /* @refresh reload */
 import { render } from "solid-js/web";
 import { mountTheme } from "./components/theme-toggle";
+import { mountFullscreen } from "./store/fullscreenStore";
 import { mountZoom } from "./store/zoomStore";
 import { disableBrowserKeys, hideBrowserMenu } from "./utils/context-menu";
 import App from "./App";
 
 mountTheme();
 mountZoom();
+mountFullscreen();
 hideBrowserMenu();
 disableBrowserKeys();
 
