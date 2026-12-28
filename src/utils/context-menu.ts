@@ -24,3 +24,14 @@ export function disableBrowserKeys() {
     if (withCtrl || ["F3", "F5", "F7"].includes(e.key)) e.preventDefault();
   });
 }
+
+// A file dropped on the window would open in place of the app
+export function ignoreDroppedFiles() {
+  const ignore = (e: DragEvent) => {
+    if (!e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  };
+  window.addEventListener("dragover", ignore);
+  window.addEventListener("drop", ignore);
+}

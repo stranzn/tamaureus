@@ -2,9 +2,10 @@ import { playerStore } from '../store/playerStore';
 import SongInfo from './player_components/song-info';
 import Controls from './player_components/controls';
 import Volume from './player_components/volume';
-import { Playlist } from "./icons";
+import { ArrowSquareOut, Playlist } from "./icons";
 
 import { queueStore } from '../store/queueStore';
+import { popoutStore } from '../store/popoutStore';
 
 export default function Player() {
   const { 
@@ -54,6 +55,18 @@ export default function Player() {
 
         {/* Right: Width 30% - Aligned End */}
         <div class="flex justify-end items-center w-[30%] min-w-[180px]">
+          <button
+            class="p-2 rounded-md hover:bg-raised transition-colors"
+            classList={{
+              "text-accent": popoutStore.isOpen(),
+              "text-ink-muted hover:text-ink": !popoutStore.isOpen(),
+            }}
+            onClick={popoutStore.toggle}
+            aria-label={popoutStore.isOpen() ? "Close popout player" : "Open popout player"}
+            title={popoutStore.isOpen() ? "Close popout player" : "Open popout player"}
+          >
+            <ArrowSquareOut size={16} />
+          </button>
           <button
             class="p-2 rounded-md hover:bg-raised transition-colors"
             classList={{

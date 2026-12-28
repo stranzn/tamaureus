@@ -192,6 +192,7 @@ pub fn run() {
             utils::delete_track_file,
             utils::get_music_folder,
             window::set_unfinished_downloads,
+            window::toggle_popout,
             media_controls::set_now_playing,
             // player functions
             player::play_track,
