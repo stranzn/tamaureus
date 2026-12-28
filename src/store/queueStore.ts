@@ -37,6 +37,27 @@ interface AdvanceResponse {
   ended: boolean;
 }
 
+// the page a list was played from
+export type QueueSource = `album:${number}` | `playlist:${number}`;
+
+interface PlayedFrom {
+  source: QueueSource;
+  // Ids of queue items only go up, so what was added to the queue afterwards comes after this
+  lastItemId: number;
+}
+
+// from last time, as the queue is kept too
+const savedPlayedFrom = (): PlayedFrom | null => {
+  try {
+    return JSON.parse(localStorage.getItem("played-from") ?? "null");
+  } catch {
+    return null;
+  }
+};
+
+const lastId = (items: QueueTrack[]) =>
+  items.reduce((last, t) => Math.max(last, t.queue_item_id), 0);
+
 // ── store ───────────────────────────────────────────────────────────────────
 
 function createQueueStore() {
@@ -45,6 +66,7 @@ function createQueueStore() {
   const [repeatMode, setRepeatMode] = createSignal<RepeatMode>("none");
   const [shuffleEnabled, setShuffleEnabled] = createSignal(false);
   const [isOpen, setIsOpen] = createSignal(false);
+  const [playedFrom, setPlayedFrom] = createSignal(savedPlayedFrom());
 
   const currentIndex = createMemo(() => {
     const id = currentItemId();
@@ -54,6 +76,24 @@ function createQueueStore() {
   // with nothing current, everything is "up next"
   const upcoming = () => items().slice(currentIndex() + 1);
   const history = () => (currentIndex() > 0 ? items().slice(0, currentIndex()) : []);
+
+  const rememberSource = (from: PlayedFrom | null) => {
+    setPlayedFrom(from);
+    localStorage.setItem("played-from", JSON.stringify(from));
+  };
+
+  // whether the song in the player was started from this album or playlist, and not from
+  // somewhere else that has it too
+  const isPlayingFrom = (source: QueueSource) => {
+    const from = playedFrom();
+    const track = currentTrack();
+    return (
+      !!track &&
+      from?.source === source &&
+      track.queue_item_id <= from.lastItemId &&
+      track.file_path === playerStore.currentPath()
+    );
+  };
 
   const apply = (response: QueueResponse) =>
     batch(() => {
@@ -153,6 +193,11 @@ function createQueueStore() {
   const restoreFromQueue = () =>
     serial("restore", async (since) => {
       await call("queue_get");
+      // the backend goes on counting from the last id that's left
+      const from = playedFrom();
+      if (from) {
+        rememberSource({ ...from, lastItemId: Math.min(from.lastItemId, lastId(items())) });
+      }
       // not another one if this fails: with the songs on a drive that isn't connected yet,
       // the place in the queue would be lost. See playAgain
       await loadWhereItWas(since);
@@ -168,10 +213,16 @@ function createQueueStore() {
 
   // play a list (what's on screen: library view, playlist...) starting at `startIndex`.
   // shuffle: true for a "shuffle play" button; omit to keep the user's shuffle setting
-  const playTracks = (trackIds: number[], startIndex = 0, shuffle?: boolean) =>
+  // source: the album or playlist it is, if it's one
+  const playTracks = (
+    trackIds: number[],
+    startIndex = 0,
+    { shuffle, source }: { shuffle?: boolean; source?: QueueSource } = {},
+  ) =>
     serial("play", async (since) => {
       if (trackIds.length === 0) return;
       await call("queue_play", { trackIds, startIndex, shuffle: shuffle ?? null });
+      rememberSource(source ? { source, lastItemId: lastId(items()) } : null);
       await playCurrent(true, since, { picked: true });
     });
 
@@ -264,6 +315,7 @@ function createQueueStore() {
     repeatMode,
     shuffleEnabled,
     isOpen,
+    isPlayingFrom,
 
     // actions
     setIsOpen,

@@ -53,24 +53,31 @@ export default function Album() {
     return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
   });
 
+  const source = () => `album:${Number(params.id)}` as const;
+
   const playFrom = (index: number, shuffle?: boolean) =>
     queueStore.playTracks(
       tracks().map((t) => t.id),
       index,
-      shuffle,
+      { shuffle, source: source() },
     );
+
+  // the current song, if it's one of this album's and was played from here
+  const playingPath = createMemo(() =>
+    queueStore.isPlayingFrom(source()) && tracks().some((t) => t.file_path === currentPath())
+      ? currentPath()
+      : null,
+  );
 
   // the whole album becomes the queue, starting at the clicked song
   const handleTrackClick = (track: any) =>
-    currentPath() === track.file_path
+    playingPath() === track.file_path
       ? togglePlay()
       : playFrom(Math.max(0, tracks().indexOf(track)));
 
-  // the current song is one of this album's
-  const isAlbumActive = createMemo(() => tracks().some((t) => t.file_path === currentPath()));
-  const isAlbumPlaying = () => isAlbumActive() && isPlaying();
+  const isAlbumPlaying = () => !!playingPath() && isPlaying();
 
-  const handlePlay = () => (isAlbumActive() ? togglePlay() : playFrom(0));
+  const handlePlay = () => (playingPath() ? togglePlay() : playFrom(0));
 
   const handleShuffle = () => playFrom(Math.floor(Math.random() * tracks().length), true);
 
@@ -155,7 +162,7 @@ export default function Album() {
         <PlaylistTrackList
           tracks={tracks()}
           isEditing={false}
-          currentPath={currentPath()}
+          currentPath={playingPath()}
           isPlaying={isPlaying()}
           onPlay={handleTrackClick}
           onContextMenu={openMenu}
