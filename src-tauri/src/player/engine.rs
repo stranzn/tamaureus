@@ -8,8 +8,8 @@ use rodio::decoder::symphonia::SeekError as DecoderSeekError;
 use rodio::mixer::Mixer;
 use rodio::source::SeekError;
 use rodio::{Decoder, OutputStream, OutputStreamBuilder, Sink, Source};
-use souvlaki::{MediaPlayback, MediaPosition};
 use super::tap::{Tap, Tapped};
+use crate::media_controls::Playback;
 use std::fs::File;
 use std::io::{BufReader, ErrorKind};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -464,12 +464,11 @@ impl Engine {
     }
 
     // what the system's media controls show
-    pub fn playback(&self) -> MediaPlayback {
-        let progress = Some(MediaPosition(self.position()));
+    pub fn playback(&self) -> Playback {
         match (&self.track, self.paused) {
-            (None, _) => MediaPlayback::Stopped,
-            (Some(_), true) => MediaPlayback::Paused { progress },
-            (Some(_), false) => MediaPlayback::Playing { progress },
+            (None, _) => Playback::Stopped,
+            (Some(_), true) => Playback::Paused(self.position()),
+            (Some(_), false) => Playback::Playing(self.position()),
         }
     }
 

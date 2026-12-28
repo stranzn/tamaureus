@@ -1,6 +1,7 @@
-import { batch, createMemo, createRoot, createSignal } from "solid-js";
+import { batch, createEffect, createMemo, createRoot, createSignal } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { playerStore, tellUnplayable } from "./playerStore";
+import { isLinux } from "../utils/platform";
 
 // The backend owns the queue; this store mirrors what it returns and never computes
 // positions on its own, so the sidebar always shows exactly what will play.
@@ -22,7 +23,9 @@ export interface QueueTrack {
   cover: string | null; // for coverUrl
 }
 
-export type RepeatMode = "none" | "one" | "all";
+// same order as in queue.rs
+export const REPEAT_MODES = ["none", "one", "all"] as const;
+export type RepeatMode = (typeof REPEAT_MODES)[number];
 
 interface QueueResponse {
   // null when only the current song / settings changed
@@ -294,8 +297,25 @@ function createQueueStore() {
       return call("queue_set_repeat", { mode: next });
     });
 
+  const setRepeat = (mode: RepeatMode) =>
+    serial("repeat", () => call("queue_set_repeat", { mode }));
+
   const toggleShuffle = () =>
     serial("shuffle", () => call("queue_set_shuffle", { enabled: !shuffleEnabled() }));
+
+  const setShuffle = (enabled: boolean) =>
+    serial("shuffle", () => call("queue_set_shuffle", { enabled }));
+
+  // the system's media controls show these too on Linux. See mpris.rs
+  if (isLinux) {
+    createEffect(() => {
+      const volume = playerStore.isMuted() ? 0 : playerStore.volume()[0] / 100;
+      const options = { volume, shuffle: shuffleEnabled(), repeat: repeatMode() };
+      invoke("set_media_options", options).catch((e) =>
+        console.error("Updating the media controls failed:", e),
+      );
+    });
+  }
 
   // after a track was deleted from the library (the backend already removed it from the
   // queue). currentRemoved: it was the song playing, so load whatever replaced it
@@ -333,7 +353,9 @@ function createQueueStore() {
     songEnded,
     skipPrev,
     cycleRepeat,
+    setRepeat,
     toggleShuffle,
+    setShuffle,
     handleTrackDeleted,
   };
 }

@@ -125,10 +125,10 @@ function createPlayerStore() {
     onCleanup(() => unlisten());
   };
 
-  // media keys, and the buttons in the system's "now playing". See media_controls.rs
+  // media keys, and the buttons in the system's "now playing". See media_controls
   const setupMediaControls = async () => {
-    const unlisten = await listen<[string, number]>("media_control", ({ payload }) => {
-      const [action, seconds] = payload;
+    const unlisten = await listen<[string, number]>("media_control", async ({ payload }) => {
+      const [action, value] = payload;
       const limit = (time: number) => Math.max(0, Math.min(time, duration() || Infinity));
 
       if (action === "play" && !isPlaying()) togglePlay();
@@ -136,8 +136,15 @@ function createPlayerStore() {
       else if (action === "toggle") togglePlay();
       else if (action === "next") skip("next");
       else if (action === "previous") skip("prev");
-      else if (action === "seek") seek(limit(seconds));
-      else if (action === "seek_by") seek(limit(currentTime() + seconds));
+      else if (action === "seek") seek(limit(value));
+      else if (action === "seek_by") seek(limit(currentTime() + value));
+      // only on Linux
+      else if (action === "volume") setVolumeLevel([value]);
+      else if (action === "shuffle" || action === "repeat") {
+        const { queueStore, REPEAT_MODES } = await import("./queueStore");
+        if (action === "shuffle") queueStore.setShuffle(value === 1);
+        else queueStore.setRepeat(REPEAT_MODES[value]);
+      }
     });
     onCleanup(() => unlisten());
   };

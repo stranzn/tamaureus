@@ -26,6 +26,8 @@ pub fn show(app: &AppHandle) {
     }
 }
 
+// from the media controls
+#[cfg(target_os = "linux")]
 pub fn quit(app: &AppHandle) {
     if may_quit(app) {
         app.exit(0);

@@ -48,6 +48,9 @@ pub fn run() {
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
 
+    #[cfg(windows)]
+    media_controls::identify(&context.config().identifier);
+
     // macOS puts its own window buttons on top of our title bar. A window without decorations
     // also can't be asked there whether it's maximized without resizing it, see title-bar.tsx
     #[cfg(target_os = "macos")]
@@ -193,6 +196,7 @@ pub fn run() {
             utils::get_music_folder,
             window::set_unfinished_downloads,
             media_controls::set_now_playing,
+            media_controls::set_media_options,
             // player functions
             player::play_track,
             player::load_track,
