@@ -8,6 +8,7 @@ import QueueSidebar from "../components/QueueSidebar";
 import SearchBar from "../components/search-bar";
 import TitleBar from "../components/title-bar";
 import EditSongWindow from "../components/modals/edit-song";
+import { corner } from "../store/cornerStore";
 import { focusMode } from "../store/focusStore";
 import { sidePanel } from "../store/sidePanelStore";
 import { playerStore } from "../store/playerStore";
@@ -43,6 +44,11 @@ const RootLayout: ParentComponent = (props) => {
     // Check if the current route is the setup page
     const isSetup = () => location.pathname === "/setup";
 
+    // the lines between the title bar, menu and page. In focus mode those bars are gone, so no
+    // lines either
+    const hasMenuLine = () => !focusMode() && !isSetup();
+    const isCurved = () => hasMenuLine() && corner() === "curved";
+
     return (
         <div class="h-screen flex flex-col overflow-hidden">
             {/* here and not in App, as the search opens pages and needs the router for it */}
@@ -54,7 +60,10 @@ const RootLayout: ParentComponent = (props) => {
                 </TitleBar>
             </FocusBar>
 
-            <div class="flex flex-1 flex-row overflow-hidden">
+            <div
+                class="flex flex-1 flex-row overflow-hidden"
+                classList={{ "border-t border-line": !focusMode() && !isCurved() }}
+            >
                 {/* 1. Hide the Menu if we are in Setup */}
                 <Show when={!isSetup()}>
                     <FocusBar side="left" class="relative z-10">
@@ -62,13 +71,12 @@ const RootLayout: ParentComponent = (props) => {
                     </FocusBar>
                 </Show>
                 
-                {/* The page and the queue, outlined where they meet the title bar and menu. In focus
-                    mode those are gone, so no outline either */}
+                {/* The page and the queue */}
                 <div
                     class="flex flex-1 min-w-0 overflow-hidden"
                     classList={{
-                        "border-t border-line": !focusMode(),
-                        "border-l rounded-tl-xl": !focusMode() && !isSetup(),
+                        "border-l border-line": hasMenuLine(),
+                        "border-t rounded-tl-xl": isCurved(),
                     }}
                 >
                     {/* relative: the blurred covers of the album and playlist pages fill it */}

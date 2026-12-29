@@ -63,13 +63,14 @@ export default function Library() {
     }`;
 
   return (
-    <main class="h-full flex flex-col px-6 py-5 overflow-y-auto pb-32">
+    <main class="h-full flex flex-col px-6 pt-1 overflow-y-auto pb-32">
 
-      {/* Header */}
-      <h1 class="text-ink text-2xl font-bold">Library</h1>
+      {/* the open tab in the menu already shows it, so only for screen readers. pt-1 puts the first
+          heading next to the first tab */}
+      <h1 class="sr-only">Library</h1>
 
       {/* ── Playlists ─────────────────────────────────────────── */}
-      <div ref={playlistsHeader} class="flex items-center justify-between mt-8 mb-3">
+      <div ref={playlistsHeader} class="flex items-center justify-between mb-3">
         <p class="text-base font-semibold text-ink">Playlists</p>
         <div class="flex items-center gap-4">
           <ShowAll

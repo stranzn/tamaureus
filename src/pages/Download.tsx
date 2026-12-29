@@ -121,7 +121,7 @@ const InstallError = () => (
 // before the first download: what has to be installed
 function SetupPanel() {
   return (
-    <section class="mt-8 space-y-4">
+    <section class="space-y-4">
       <div>
         <h2 class="text-base font-semibold text-ink">Set up downloads</h2>
         <p class="mt-1 text-sm text-ink-muted">
@@ -265,7 +265,7 @@ export default function DownloadPage() {
   };
 
   return (
-    <main class="h-full px-6 py-5 overflow-y-auto pb-32">
+    <main class="h-full px-6 pt-1 overflow-y-auto pb-32 [scrollbar-gutter:stable]">
       <Show when={reviewing()}>
         {(job) => (
           <Modal
@@ -301,16 +301,18 @@ export default function DownloadPage() {
         {(listing) => <PlaylistPicker listing={listing} />}
       </Show>
 
-      {/* @container: the edit panel next to the page can leave it little room */}
+      {/* @container: the edit panel next to the page can leave it little room. max-w: same as in
+          Settings.tsx */}
       <div class="@container mx-auto max-w-4xl">
-        <h1 class="text-2xl font-bold text-ink">Download</h1>
+        {/* not shown, see Library.tsx */}
+        <h1 class="sr-only">Download</h1>
 
         <Show when={ytdlpStore.state.dependencyError}>
-          <p class="mt-4 text-sm text-danger wrap-anywhere">{ytdlpStore.state.dependencyError}</p>
+          <p class="mb-6 text-sm text-danger wrap-anywhere">{ytdlpStore.state.dependencyError}</p>
         </Show>
 
         <Show when={!needsSetup()} fallback={<SetupPanel />}>
-          <form onSubmit={handleSubmit} class="mt-8 space-y-2">
+          <form onSubmit={handleSubmit} class="space-y-2">
             <label for="download-link" class="block text-base font-semibold text-ink">
               Link
             </label>
