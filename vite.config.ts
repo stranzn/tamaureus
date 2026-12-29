@@ -23,6 +23,11 @@ export default defineConfig(async () => ({
     reloadForStores,
   ],
 
+  // the popout player is a page of its own, see src/popout.tsx
+  build: {
+    rollupOptions: { input: ["index.html", "popout.html"] },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent vite from obscuring rust errors

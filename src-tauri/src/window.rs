@@ -1,7 +1,9 @@
 // Closing the window, quitting, and what brings the window back
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use tauri::{AppHandle, Manager, State, Window, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent,
+};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[derive(Default)]
@@ -23,6 +25,40 @@ pub fn show(app: &AppHandle) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
+    }
+}
+
+const POPOUT: &str = "popout"; // also in capabilities/popout.json and popoutStore.ts
+
+// The small player that stays on top of other windows. Async, as making a window in a normal
+// command freezes the app on Windows
+#[tauri::command]
+pub async fn toggle_popout(app: AppHandle) -> Result<(), String> {
+    if let Some(popout) = app.get_webview_window(POPOUT) {
+        return popout.close().map_err(|e| e.to_string());
+    }
+    let popout = WebviewWindowBuilder::new(&app, POPOUT, WebviewUrl::App("popout.html".into()))
+        .title("Tamaureus player")
+        .inner_size(360.0, 500.0)
+        .min_inner_size(360.0, 88.0)
+        .maximizable(false)
+        .minimizable(false)
+        .always_on_top(true)
+        .disable_drag_drop_handler()
+        .visible(false); // until the page is there, see on_page_load in lib.rs
+    // the same as for the main window, see lib.rs
+    #[cfg(target_os = "macos")]
+    let popout = popout.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    #[cfg(not(target_os = "macos"))]
+    let popout = popout.decorations(false);
+    popout.build().map(|_| ()).map_err(|e| e.to_string())
+}
+
+pub fn on_event(window: &Window, event: &WindowEvent) {
+    if window.label() != POPOUT {
+        on_main_event(window, event);
+    } else if let WindowEvent::Destroyed = event {
+        let _ = window.app_handle().emit("popout_closed", ());
     }
 }
 
@@ -78,10 +114,13 @@ fn may_quit(app: &AppHandle) -> bool {
 
 // Closing the window quits, except on macOS: apps there stay open, and the music goes on
 #[cfg(not(target_os = "macos"))]
-pub fn on_event(window: &Window, event: &WindowEvent) {
+fn on_main_event(window: &Window, event: &WindowEvent) {
     if let WindowEvent::CloseRequested { api, .. } = event {
         if !may_quit(window.app_handle()) {
             api.prevent_close();
+        } else if let Some(popout) = window.get_webview_window(POPOUT) {
+            // it can't do anything alone, and would keep the app running
+            let _ = popout.close();
         }
     }
 }
@@ -99,7 +138,7 @@ fn fills_screen(window: &Window) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub fn on_event(window: &Window, event: &WindowEvent) {
+fn on_main_event(window: &Window, event: &WindowEvent) {
     let closing = window.state::<Closing>();
     match event {
         WindowEvent::CloseRequested { api, .. } => {
