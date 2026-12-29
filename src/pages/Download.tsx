@@ -1,6 +1,12 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { CaretDown } from "../components/icons";
-import { ytdlpStore, type Listing, type ToolStatus } from "../store/ytdlpStore";
+import {
+  DOWNLOAD_FORMATS,
+  ytdlpStore,
+  type DownloadFormat,
+  type Listing,
+  type ToolStatus,
+} from "../store/ytdlpStore";
 import { setSidePanel } from "../store/sidePanelStore";
 import { musicUpload } from "../components/modals/music_upload";
 import BatchCard from "../components/download/BatchCard";
@@ -11,7 +17,7 @@ import ProgressBar, { primaryButton, smallButton } from "../components/download/
 
 const TOOL_DESCRIPTIONS: Record<ToolStatus["tool"], string> = {
   ytdlp: "Fetches audio from YouTube, SoundCloud, Bandcamp and more",
-  ffmpeg: "Converts downloads to MP3 and adds the cover art",
+  ffmpeg: "Converts downloads and adds the cover art",
   js: "Recommended: YouTube downloads may fail without it",
 };
 
@@ -277,6 +283,8 @@ export default function DownloadPage() {
             albumArtists={job().track!.album_artists}
             trackNumber={job().track!.track_number}
             discNumber={job().track!.disc_number}
+            releaseYear={job().track!.release_year}
+            uploadYear={job().track!.upload_year}
             fileFormat={job().track!.file_format}
             fileSize={job().track!.file_size}
             durationMs={job().track!.duration_ms}
@@ -314,15 +322,38 @@ export default function DownloadPage() {
               Link
             </label>
             <div class="flex gap-2">
-              <input
-                id="download-link"
-                type="text"
-                value={input()}
-                onInput={(e) => setInput(e.currentTarget.value)}
-                placeholder="Paste one or more links"
-                disabled={!ytdlpStore.isReady()}
-                class="flex-1 min-w-0 h-10 rounded-lg bg-field border border-line-strong px-3 text-sm text-ink focus:border-accent focus:outline-none transition-colors disabled:opacity-50"
-              />
+              {/* one box with the link and its format */}
+              <div
+                class="flex flex-1 min-w-0 h-10 rounded-lg bg-field border border-line-strong has-[input:focus]:border-accent transition-colors"
+                classList={{ "opacity-50": !ytdlpStore.isReady() }}
+              >
+                <input
+                  id="download-link"
+                  type="text"
+                  value={input()}
+                  onInput={(e) => setInput(e.currentTarget.value)}
+                  placeholder="Paste one or more links"
+                  disabled={!ytdlpStore.isReady()}
+                  class="flex-1 min-w-0 rounded-l-lg bg-transparent px-3 text-sm text-ink focus:outline-none"
+                />
+                <div class="relative my-2 shrink-0 border-l border-line-strong">
+                  <select
+                    aria-label="Format"
+                    title="Format"
+                    value={ytdlpStore.format()}
+                    onChange={(e) => ytdlpStore.setFormat(e.currentTarget.value as DownloadFormat)}
+                    disabled={!ytdlpStore.isReady()}
+                    class="appearance-none cursor-pointer h-full pl-3 pr-8 rounded-md bg-field text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default"
+                  >
+                    <For each={DOWNLOAD_FORMATS}>
+                      {(f) => <option value={f.value}>{f.label}</option>}
+                    </For>
+                  </select>
+                  <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5 text-ink-muted">
+                    <CaretDown size={14} />
+                  </div>
+                </div>
+              </div>
               <button
                 type="submit"
                 disabled={!ytdlpStore.isReady() || !input().trim()}

@@ -15,6 +15,8 @@ interface ModalProps {
   albumArtists?: string[];
   trackNumber?: number | null;
   discNumber?: number | null;
+  releaseYear?: number | null;
+  uploadYear?: number | null; // of a download
   fileFormat: string;
   fileSize: number;
   durationMs: number;
@@ -56,6 +58,8 @@ export function musicUpload() {
         album: props.album ?? "",
         album_artist: props.albumArtist ?? null,
         album_artists: props.albumArtists ?? [],
+        release_year: props.releaseYear ?? null,
+        upload_year: props.uploadYear,
       });
       setSaveError(null);
     });
@@ -64,6 +68,7 @@ export function musicUpload() {
       ...details.values(),
       track_number: props.trackNumber ?? null,
       disc_number: props.discNumber ?? null,
+      upload_year: props.uploadYear ?? null,
     });
 
     const saveTrack = async () => {
@@ -72,6 +77,7 @@ export function musicUpload() {
         setSaveError("The song needs a title");
         return;
       }
+      if (details.yearProblem()) return; // the field says so
       setSaving(true);
       setSaveError(null);
       if (isDownload()) {

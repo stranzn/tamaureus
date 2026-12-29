@@ -1,7 +1,7 @@
 // Downloading songs with yt-dlp.
 //
 // The flow is two-step so the user can fix metadata before anything touches the library:
-//   1. download_song: run yt-dlp into a private job folder, move the finished mp3 into
+//   1. download_song: run yt-dlp into a private job folder, move the finished song into
 //      <app_local_data_dir>/pending-imports and hand the extracted metadata to the UI
 //   2. confirm_track_import: write the (possibly edited) tags into the file, move it into
 //      the music folder and insert it into the database
@@ -25,7 +25,7 @@ use tokio::sync::oneshot;
 
 use crate::models::{AppState, ExtractedTrack};
 use crate::user_config::read_settings;
-use crate::utils::tag_reader::DEFAULT_COVER;
+use crate::utils::tag_reader::{year_in, DEFAULT_COVER};
 use crate::utils::tag_writer::write_tags;
 use crate::utils::ytdlp_controller::{hidden_command, resolve_tool, Tool};
 
@@ -34,7 +34,43 @@ const PROGRESS_MARKER: &str = "__TAMA_DL__";
 const POSTPROCESS_MARKER: &str = "__TAMA_PP__";
 const JSON_MARKER: &str = "__TAMA_JSON__";
 
-const AUDIO_FORMAT: &str = "mp3";
+// what the user can pick, see DOWNLOAD_FORMATS in ytdlpStore.ts
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioFormat {
+    M4a,
+    Mp3,
+    Ogg,
+}
+
+// the extensions a finished download can have
+const EXTENSIONS: [&str; 3] = ["m4a", "mp3", "ogg"];
+
+impl AudioFormat {
+    fn args(self) -> [&'static str; 7] {
+        // What to download, what to convert it to, and how good that is: 0 is the best. It's
+        // only converted if it has to be
+        let (source, target, quality) = match self {
+            // YouTube has this one already. A site with only mp3 keeps that, as converting it
+            // would make it worse
+            Self::M4a => ("ba[ext=m4a]/ba/b", "mp3>mp3/m4a", "0"),
+            Self::Mp3 => ("ba/b", "mp3", "0"),
+            // Not opus, which the player can't play. About 192 kbit/s: 0 would be 500, a file
+            // more than 3 times as large as what it's made from
+            Self::Ogg => ("ba/b", "vorbis", "4"),
+        };
+        ["-f", source, "-x", "--audio-format", target, "--audio-quality", quality]
+    }
+}
+
+// The day it was released, or else only the year. Without either there's no date: yt-dlp would
+// take the day the video was uploaded
+const RELEASE_DATE: &str = "%(release_date>%Y-%m-%d,release_year|)s:(?P<meta_date>.*)";
+
+fn audio_extension(path: &Path) -> Option<&'static str> {
+    let ext = path.extension()?.to_str()?;
+    EXTENSIONS.into_iter().find(|known| ext.eq_ignore_ascii_case(known))
+}
 
 // cancel handles for running downloads, keyed by the job id the frontend picked
 #[derive(Default)]
@@ -73,6 +109,9 @@ pub(super) struct YtdlpMetadata {
     // untyped so an odd value can't make the rest of the metadata unreadable
     pub(super) track_number: serde_json::Value,
     pub(super) disc_number: serde_json::Value,
+    pub(super) release_date: serde_json::Value, // as "19871112"
+    pub(super) release_year: serde_json::Value,
+    pub(super) upload_date: serde_json::Value,
     pub(super) duration: Option<f64>, // seconds, may be fractional
     pub(super) filepath: Option<String>,
 }
@@ -215,6 +254,14 @@ pub(crate) fn clean_channel(raw: &str) -> String {
         _ => trimmed,
     };
     trimmed.trim().to_string()
+}
+
+// the first of these that has one
+fn year_from(dates: &[&serde_json::Value]) -> Option<i64> {
+    dates.iter().find_map(|date| match date {
+        serde_json::Value::String(date) => year_in(date),
+        date => year_in(&date.as_i64()?.to_string()),
+    })
 }
 
 fn non_empty(s: &Option<String>) -> Option<String> {
@@ -469,6 +516,7 @@ pub async fn download_song(
     jobs: tauri::State<'_, DownloadJobs>,
     job_id: String,
     url: String,
+    format: AudioFormat,
 ) -> Result<ExtractedTrack, String> {
     validate_job_id(&job_id)?;
     let url = validate_url(&url)?;
@@ -490,7 +538,8 @@ pub async fn download_song(
         // a bare playlist link would otherwise download every entry
         .args(["--playlist-items", "1"])
         .args(["--ffmpeg-location", &ffmpeg.path.to_string_lossy()])
-        .args(["-x", "--audio-format", AUDIO_FORMAT, "--audio-quality", "0"])
+        .args(format.args())
+        .args(["--parse-metadata", RELEASE_DATE])
         .args(["--embed-metadata", "--embed-thumbnail", "--convert-thumbnails", "jpg"])
         // square cover art: centre-crop to the shorter side (works for portrait thumbnails too)
         .args([
@@ -514,7 +563,7 @@ pub async fn download_song(
         .args([
             "--print",
             &format!(
-                "after_move:{JSON_MARKER}%(.{{title,track,artist,artists,creator,creators,uploader,channel,album,album_artist,album_artists,track_number,disc_number,duration,filepath}})j"
+                "after_move:{JSON_MARKER}%(.{{title,track,artist,artists,creator,creators,uploader,channel,album,album_artist,album_artists,track_number,disc_number,release_date,release_year,upload_date,duration,filepath}})j"
             ),
         ])
         .args(["--output", &job_dir.join("%(id)s.%(ext)s").to_string_lossy()]);
@@ -635,7 +684,7 @@ pub async fn download_song(
         .and_then(|line| serde_json::from_str(&line).ok())
         .unwrap_or_default();
 
-    // prefer the exact path yt-dlp reports; fall back to whatever mp3 is in the job folder
+    // prefer the exact path yt-dlp reports; fall back to whatever song is in the job folder
     let reported = metadata
         .filepath
         .as_ref()
@@ -648,7 +697,7 @@ pub async fn download_song(
             if let Ok(mut entries) = tokio::fs::read_dir(&job_dir).await {
                 while let Ok(Some(entry)) = entries.next_entry().await {
                     let path = entry.path();
-                    if path.extension().and_then(|e| e.to_str()) == Some(AUDIO_FORMAT) {
+                    if audio_extension(&path).is_some() {
                         found = Some(path);
                         break;
                     }
@@ -664,6 +713,12 @@ pub async fn download_song(
         }
     };
 
+    // not always the one that was picked, see AudioFormat
+    let Some(ext) = audio_extension(&downloaded_path) else {
+        let _ = tokio::fs::remove_dir_all(&job_dir).await;
+        return Err(format!("yt-dlp made an unexpected file: {}", downloaded_path.display()));
+    };
+
     let (title, artist, album) = derive_track_info(&metadata);
     let album_artist = non_empty(&metadata.album_artist);
     // only when they're what `artist` was taken from
@@ -674,6 +729,8 @@ pub async fn download_song(
     };
     let track_number = metadata.track_number.as_i64().filter(|n| *n > 0);
     let disc_number = metadata.disc_number.as_i64().filter(|n| *n > 0);
+    let release_year = year_from(&[&metadata.release_date, &metadata.release_year]);
+    let upload_year = year_from(&[&metadata.upload_date]);
 
     // move into staging (not the real library yet) — final filename/location depends on
     // whatever the user confirms, which may differ from this extracted metadata
@@ -681,7 +738,7 @@ pub async fn download_song(
     tokio::fs::create_dir_all(&staging_dir)
         .await
         .map_err(|e| e.to_string())?;
-    let staged_path = staging_dir.join(format!("{job_id}.{AUDIO_FORMAT}"));
+    let staged_path = staging_dir.join(format!("{job_id}.{ext}"));
     move_file(&downloaded_path, &staged_path).await?;
     let _ = tokio::fs::remove_dir_all(&job_dir).await;
 
@@ -716,9 +773,11 @@ pub async fn download_song(
         album_artists: metadata.album_artists.unwrap_or_default(),
         track_number,
         disc_number,
+        release_year,
+        upload_year,
         album_id: None,
         duration_ms,
-        file_format: AUDIO_FORMAT.to_string(),
+        file_format: ext.to_string(),
         file_size,
         thumbnail_base64: Some(thumbnail_base64),
         thumbnail_mime: Some(thumbnail_mime),
@@ -778,6 +837,18 @@ pub async fn confirm_track_import(
             id: existing_id,
             duplicate: true,
         });
+    }
+
+    // also when it was downloaded in another format
+    for other in EXTENSIONS {
+        let path = music_dir.join(format!("{stem}.{other}"));
+        if other == ext || !path.exists() {
+            continue;
+        }
+        if let Some(existing_id) = state.track_exists(&path.to_string_lossy()).await? {
+            let _ = tokio::fs::remove_file(&staged_path).await;
+            return Ok(DownloadResult { id: existing_id, duplicate: true });
+        }
     }
 
     // an unrelated file with the same name on disk must never be overwritten
@@ -987,6 +1058,18 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_years() {
+        let years = |json: &str| {
+            let m: YtdlpMetadata = serde_json::from_str(json).unwrap();
+            (year_from(&[&m.release_date, &m.release_year]), year_from(&[&m.upload_date]))
+        };
+        assert_eq!(years(r#"{"release_date":"19871112","upload_date":"20210101"}"#), (Some(1987), Some(2021)));
+        assert_eq!(years(r#"{"release_date":null,"release_year":1987}"#), (Some(1987), None));
+        assert_eq!(years(r#"{"upload_date":"20240529"}"#), (None, Some(2024)));
+        assert_eq!(years(r#"{"release_date":"?","release_year":"","upload_date":7}"#), (None, None));
+    }
+
+    #[test]
     fn handles_missing_metadata() {
         let (title, artist, album) = derive_track_info(&YtdlpMetadata::default());
         assert_eq!(
@@ -1017,6 +1100,16 @@ mod tests {
         let second = unique_path(&dir, &stem, "mp3");
         assert_eq!(second, dir.join(format!("{} (2).mp3", "あ".repeat(82))));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn knows_the_formats() {
+        for (name, format) in [("m4a", AudioFormat::M4a), ("mp3", AudioFormat::Mp3), ("ogg", AudioFormat::Ogg)] {
+            assert_eq!(serde_json::from_value::<AudioFormat>(name.into()).unwrap(), format);
+            assert_eq!(audio_extension(Path::new(&format!("/a/b.{name}"))), Some(name));
+        }
+        assert!(serde_json::from_str::<AudioFormat>("\"--exec\"").is_err());
+        assert_eq!(audio_extension(Path::new("/a/cover.jpg")), None);
     }
 
     #[test]

@@ -141,6 +141,10 @@ pub fn run() {
                 if let Err(e) = utils::download_track::cleanup_download_dirs(&handle).await {
                     eprintln!("download cleanup failed: {e}");
                 }
+                let library = handle.state::<models::AppState>();
+                if let Err(e) = library.find_upload_years().await {
+                    eprintln!("could not find the upload years of older downloads: {e}");
+                }
             });
 
             Ok(())

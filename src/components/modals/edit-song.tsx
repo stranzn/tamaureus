@@ -53,6 +53,7 @@ function EditWindow(props: Editing) {
       setError("The song needs a title");
       return;
     }
+    if (details.yearProblem()) return; // the field says so
     setSaving(true);
     setError(null);
     try {

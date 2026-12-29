@@ -946,6 +946,65 @@ mod tests {
         std::fs::remove_file(path).unwrap();
     }
 
+    // needs real files: TAMA_TEST_AUDIO=/folder/with/songs cargo test --lib every_kind_of_file -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn plays_every_kind_of_file() {
+        let folder = std::env::var("TAMA_TEST_AUDIO").expect("set TAMA_TEST_AUDIO");
+        let checks: Vec<_> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().path().to_string_lossy().into_owned())
+            .map(|path| (path.clone(), thread::spawn(move || check_file(&path))))
+            .collect();
+        let failed: Vec<_> = checks
+            .into_iter()
+            .filter_map(|(path, check)| check.join().is_err().then_some(path))
+            .collect();
+        assert!(failed.is_empty(), "can't play {failed:?}");
+    }
+
+    fn check_file(path: &str) {
+        let song = Song::open(path).unwrap();
+        let length = song.duration(path).as_secs_f64();
+        let per_second = f64::from(song.sample_rate()) * f64::from(song.channels());
+        let frame = usize::from(song.channels());
+        let all: Vec<f32> = song.collect();
+        let decoded = all.len() as f64 / per_second;
+        println!("{path}: says {length:.2}s, has {decoded:.2}s");
+        assert!((length - decoded).abs() < 0.2);
+
+        // what's heard after seeking has to be what's at that place
+        for part in [0.1, 0.5, 0.9] {
+            let position = length * part;
+            let song = Song::open_at(path, Duration::from_secs_f64(position)).unwrap();
+            // some decoders need a moment to get going
+            let heard: Vec<f32> = song.skip(8192 * frame).take(2000 * frame).collect();
+            let expected = (position * per_second / frame as f64) as usize + 8192;
+            let reach = (per_second / frame as f64 * 0.2) as usize;
+            let difference = |start: usize| -> f32 {
+                let there = &all[start * frame..];
+                heard.iter().zip(there).step_by(7).map(|(a, b)| (a - b).abs()).sum()
+            };
+            let found = (expected - reach..expected + reach)
+                .min_by(|a, b| difference(*a).total_cmp(&difference(*b)))
+                .unwrap();
+            let off = (found as f64 - expected as f64) * frame as f64 / per_second;
+            println!("{path}: seeking to {position:.2}s is {:.1} ms off", off * 1000.0);
+            assert!(off.abs() < 0.1);
+        }
+
+        let device = FakeDevice::default();
+        device.plug_in();
+        let mut engine = engine(&device);
+        assert!(engine.load(path.to_string(), true).unwrap().playing);
+        engine.seek(length as f32 - 3.0);
+        assert!(wait_for(&mut engine, |e| matches!(e, Event::Position(s, _) if f64::from(*s) > length - 2.5)));
+        assert!(wait_for(&mut engine, |e| matches!(e, Event::Ended(_))));
+        engine.load(path.to_string(), true).unwrap();
+        engine.seek(length as f32 + 50.0);
+        assert!(wait_for(&mut engine, |e| matches!(e, Event::Ended(_))));
+    }
+
     #[test]
     fn unplugging_the_only_output_pauses() {
         let device = FakeDevice::default();
