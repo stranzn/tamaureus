@@ -1,4 +1,5 @@
 import { createSignal, createEffect } from "solid-js";
+import { emit, listen } from "@tauri-apps/api/event";
 import SettingSelect from "./setting-select";
 
 // 1. CONFIGURATION
@@ -33,9 +34,9 @@ const savedTheme = (): ThemeValue => {
   return THEME_OPTIONS.find((t) => t.value === saved)?.value ?? "system";
 };
 
-function applyTheme() {
+function applyTheme(theme = savedTheme()) {
   const html = document.documentElement;
-  const effectiveClass = getEffectiveThemeClass(savedTheme());
+  const effectiveClass = getEffectiveThemeClass(theme);
 
   // DYNAMIC CLEANUP: Remove any class that exists in our configuration
   html.classList.remove(...THEME_CLASSES);
@@ -52,6 +53,7 @@ export default function ThemeToggle() {
   createEffect(() => {
     localStorage.setItem("theme", theme());
     applyTheme();
+    void emit("theme_changed", theme());
   });
 
   return (
@@ -65,8 +67,10 @@ export default function ThemeToggle() {
   );
 }
 
-// call once, when the app starts. "System" also follows a change while the app is open
+// call once in every window, when it opens. "System" also follows a change while the app is
+// open, and the popout player what's picked in the settings
 export function mountTheme() {
   applyTheme();
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
+  void listen<ThemeValue>("theme_changed", ({ payload }) => applyTheme(payload));
 }

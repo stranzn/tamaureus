@@ -5,9 +5,13 @@ interface Props {
   value: string;
   onInput: (text: string) => void;
   placeholder?: string;
+  class?: string; // replaces the look of the box
   // ids of the suggestions shown with it and of the one picked, for screen readers
   suggestions?: { list?: string; active?: string };
 }
+
+const BOX =
+  "rounded-lg bg-field border border-line-strong px-4 py-3 text-sm text-ink focus:border-accent focus:ring-accent focus:outline-none transition-colors focus:ring-1";
 
 // A text field for one line of text that wraps and grows instead of hiding a long name.
 // <input> can't wrap, so this is a <textarea> without line breaks
@@ -55,7 +59,7 @@ export default function WrappingInput(props: Props) {
         props.onInput(field.value);
         fit();
       }}
-      class="block w-full resize-none overflow-hidden wrap-anywhere rounded-lg bg-field border border-line-strong px-4 py-3 text-sm text-ink focus:border-accent focus:ring-accent focus:outline-none transition-colors focus:ring-1"
+      class={`block w-full resize-none overflow-hidden wrap-anywhere ${props.class ?? BOX}`}
     />
   );
 }

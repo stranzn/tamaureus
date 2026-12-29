@@ -26,7 +26,7 @@ export function seekKeyTarget(e: KeyboardEvent, time: number, duration: number):
 }
 
 const TYPING =
-  "textarea, select, [contenteditable], input:not([type=range], [type=checkbox], [type=radio], [type=button])";
+  "textarea, select, [contenteditable], [data-records-keys], input:not([type=range], [type=checkbox], [type=radio], [type=button])";
 const PRESSABLE = "button, summary, input[type=checkbox], input[type=radio], [role=button], [role=switch]";
 
 // Space does `action` anywhere in the app, except while typing, or on a button reached with

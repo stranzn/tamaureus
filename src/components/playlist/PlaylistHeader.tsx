@@ -12,6 +12,7 @@ import {
 } from "../icons";
 import PlaylistCover from "./PlaylistCover";
 import ArtBackdrop from "../art-backdrop";
+import WrappingInput from "../modals/WrappingInput";
 import { coverUrl } from "../../utils/image";
 
 interface Props {
@@ -190,14 +191,13 @@ export default function PlaylistHeader(props: Props) {
               </Show>
             }
           >
-            <textarea
-              rows={2}
-              aria-label="Description"
-              class="block w-full mb-5 text-sm bg-transparent
+            <WrappingInput
+              label="Description"
+              class="mb-5 pb-1 text-sm bg-transparent
                 border-b border-ink/25 hover:border-ink/50 focus:border-accent
-                text-ink outline-none resize-none transition-colors"
+                text-ink outline-none transition-colors"
               value={props.description}
-              onInput={(e) => props.onDescriptionChange(e.currentTarget.value)}
+              onInput={props.onDescriptionChange}
               placeholder="Add a description"
             />
           </Show>

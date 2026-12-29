@@ -4,6 +4,7 @@ import type { Component } from "solid-js";
 // from assets/bold (or assets/fill for a solid one) and pass it to icon()
 import arrowCounterClockwise from "@phosphor-icons/core/assets/bold/arrow-counter-clockwise-bold.svg?raw";
 import arrowLeft from "@phosphor-icons/core/assets/bold/arrow-left-bold.svg?raw";
+import arrowSquareOut from "@phosphor-icons/core/assets/bold/arrow-square-out-bold.svg?raw";
 import books from "@phosphor-icons/core/assets/bold/books-bold.svg?raw";
 import broom from "@phosphor-icons/core/assets/bold/broom-bold.svg?raw";
 import camera from "@phosphor-icons/core/assets/bold/camera-bold.svg?raw";
@@ -70,6 +71,7 @@ const icon = (file: string): Component<IconProps> => {
 
 export const ArrowCounterClockwise = icon(arrowCounterClockwise);
 export const ArrowLeft = icon(arrowLeft);
+export const ArrowSquareOut = icon(arrowSquareOut);
 export const Books = icon(books);
 export const Broom = icon(broom);
 export const Camera = icon(camera);

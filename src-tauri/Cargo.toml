@@ -39,19 +39,30 @@ hex = "0.4"
 flate2 = "1.1.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 
-# media keys, and the system's "now playing"
-souvlaki = { version = "0.9.3", default-features = false, features = ["use_zbus"] }
 trash = "5.4"
 
 # newer versions need a newer tauri
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "~2.3.6"
 tauri-plugin-window-state = "~2.4.1"
+tauri-plugin-global-shortcut = "=2.3.1"
 
 # same versions as tauri uses
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+
+# Media keys, and the system's "now playing". souvlaki works on Linux too, but the app has no icon
+# there, and other programs aren't told about seeking
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+souvlaki = { version = "0.9.3", default-features = false }
+
+# 0.11 needs another zbus than tauri-plugin-single-instance
+[target.'cfg(target_os = "linux")'.dependencies]
+mpris-server = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = ["Win32_UI_Shell"] }
 
 [dev-dependencies]
 tokio = { version = "1.40", features = ["macros", "rt"] }

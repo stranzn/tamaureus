@@ -11,7 +11,7 @@ const SCROLL_SPEED = 40; // pixels per second
 // One line of text. If it's too long, hovering slides it just far enough to read the end.
 // It fades out at both sides, in the padding: the text itself is only in there while it's too
 // long. The left padding is taken from the gap next to it, so the text still lines up
-function ScrollingTitle(props: { text: string }) {
+export function ScrollingTitle(props: { text: string }) {
   let box!: HTMLDivElement;
   let text!: HTMLParagraphElement;
   const [hidden, setHidden] = createSignal(0); // how many pixels don't fit

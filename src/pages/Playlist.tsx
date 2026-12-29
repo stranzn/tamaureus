@@ -306,16 +306,21 @@ function PlaylistView(props: { id: number }) {
   };
 
 
-  // the current song is one of this playlist's
-  const isPlaylistActive = createMemo(() =>
-    playlistTracks().some((t) => t.file_path === currentPath()),
+  const source = `playlist:${props.id}` as const;
+
+  // the current song, if it's one of this playlist's and was played from here
+  const playingPath = createMemo(() =>
+    queueStore.isPlayingFrom(source) &&
+    playlistTracks().some((t) => t.file_path === currentPath())
+      ? currentPath()
+      : null,
   );
 
   const handlePlayHeader = async () => {
       const tracks = playlistTracks();
       if (!tracks[0]) return;
 
-      if (isPlaylistActive()) {
+      if (playingPath()) {
         await playerStore.togglePlay();
         return;
       }
@@ -330,7 +335,7 @@ function PlaylistView(props: { id: number }) {
         const toPlay = track ?? tracks[0];
         if (!toPlay) return;
 
-        if (currentPath() === toPlay.file_path) {
+        if (playingPath() === toPlay.file_path) {
           isPlaying() ? pauseAudio() : resumeAudio();
           return;
         }
@@ -340,6 +345,7 @@ function PlaylistView(props: { id: number }) {
         await queueStore.playTracks(
           tracks.map((t) => t.id),
           clickedIndex,
+          { source },
         );
       } catch (e) {
         console.error("Failed to play playlist:", e);
@@ -355,7 +361,7 @@ function PlaylistView(props: { id: number }) {
     await queueStore.playTracks(
       tracks.map((t) => t.id),
       start,
-      true,
+      { shuffle: true, source },
     );
   };
 
@@ -385,7 +391,7 @@ function PlaylistView(props: { id: number }) {
           totalDuration={totalDuration()}
           isEditing={isEditing()}
           isPinned={isPinned()}
-          isPlaying={isPlaylistActive() && isPlaying()}
+          isPlaying={!!playingPath() && isPlaying()}
           isSaving={isSaving()}
           saveSuccess={saveSuccess()}
           onBack={() => navigate(-1)}
@@ -409,7 +415,7 @@ function PlaylistView(props: { id: number }) {
             <PlaylistTrackList
               tracks={playlistTracks()}
               isEditing={false}
-              currentPath={currentPath()}
+              currentPath={playingPath()}
               isPlaying={isPlaying()}
               onPlay={handlePlay}
               onContextMenu={openMenu}

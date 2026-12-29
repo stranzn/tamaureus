@@ -1,5 +1,6 @@
 mod covers;
 mod db;
+mod hotkeys;
 mod media_controls;
 mod models;
 mod playback_queue;
@@ -47,6 +48,9 @@ async fn open_library(
 pub fn run() {
     #[allow(unused_mut)]
     let mut context = tauri::generate_context!();
+
+    #[cfg(windows)]
+    media_controls::identify(&context.config().identifier);
 
     // macOS puts its own window buttons on top of our title bar. A window without decorations
     // also can't be asked there whether it's maximized without resizing it, see title-bar.tsx
@@ -96,6 +100,7 @@ pub fn run() {
     builder
         .manage(window::Closing::default())
         .manage(media_controls::NowPlaying::default())
+        .manage(hotkeys::Hotkeys::default())
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("tamaureus.db");
             let (state, set_aside) = match tauri::async_runtime::block_on(open_library(&path)) {
@@ -119,6 +124,7 @@ pub fn run() {
             app.manage(state);
 
             media_controls::attach(app.handle());
+            hotkeys::start(app.handle());
             #[cfg(target_os = "macos")]
             window::ask_before_quitting(app.handle());
 
@@ -192,7 +198,13 @@ pub fn run() {
             utils::delete_track_file,
             utils::get_music_folder,
             window::set_unfinished_downloads,
+            window::toggle_popout,
             media_controls::set_now_playing,
+            media_controls::set_media_options,
+            hotkeys::get_hotkeys,
+            hotkeys::set_hotkey,
+            hotkeys::pause_hotkeys,
+            hotkeys::choose_desktop_hotkeys,
             // player functions
             player::play_track,
             player::load_track,
