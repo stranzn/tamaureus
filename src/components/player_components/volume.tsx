@@ -29,13 +29,13 @@ const Volume: Component<VolumeProps> = (props) => {
       >
         {/* The track is what reacts to clicks, so it's much taller than the line in it */}
         <Slider.Track class="flex items-center w-full h-full">
-          <div class="relative w-full h-1 rounded-full overflow-hidden bg-line pointer-events-none">
-            <Slider.Fill class="absolute rounded-full h-full bg-ink-muted group-hover:bg-ink transition-colors" />
+          <div class="relative w-full h-1 rounded-sm overflow-hidden bg-line pointer-events-none">
+            <Slider.Fill class="absolute h-full bg-ink-muted group-hover:bg-ink transition-colors" />
           </div>
         </Slider.Track>
         <Slider.Thumb
           aria-label="Volume"
-          class="block w-3 h-3 rounded-full bg-ink shadow-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity focus:outline-none"
+          class="block w-3 h-3 rounded-md bg-ink shadow-md opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity focus:outline-none"
         />
       </Slider.Root>
     </div>

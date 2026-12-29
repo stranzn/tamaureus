@@ -28,7 +28,7 @@ interface ButtonsProps {
 const sideButton = 'p-2 -my-2 rounded-md hover:bg-raised transition-colors';
 
 export const PlayButtons: Component<ButtonsProps> = (props) => (
-  <div class="flex items-center justify-center" classList={{ 'gap-3': !props.basic, 'gap-2 -mx-2': props.basic }}>
+  <div class="flex items-center justify-center" classList={{ 'gap-3': !props.basic, 'gap-0.5 -mx-2': props.basic }}>
     <Show when={!props.basic}>
       <button
         onClick={props.onToggleShuffle}
@@ -55,10 +55,11 @@ export const PlayButtons: Component<ButtonsProps> = (props) => (
 
     <button
       onClick={props.onPlayPause}
-      class="flex items-center justify-center w-8 h-8 rounded-full bg-playing text-on-playing hover:brightness-110 transition-[filter]"
+      class="flex items-center justify-center w-11.5 h-7 rounded-lg bg-playing text-on-playing hover:brightness-110 transition-[filter]"
       aria-label={props.isPlaying ? 'Pause' : 'Play'}
     >
-      {props.isPlaying ? <PauseFill size={16} /> : <PlayFill size={16} />}
+      {/* the triangle is drawn off-centre to look right in a circle, which is too far for here */}
+      {props.isPlaying ? <PauseFill size={18} /> : <PlayFill size={18} class="-translate-x-px" />}
     </button>
 
     <button 
@@ -153,14 +154,14 @@ const Scrubber: Component<ScrubberProps> = (props) => {
       >
         {/* The track is what reacts to clicks, so it's much taller than the line in it */}
         <Slider.Track class="flex items-center w-full h-full">
-          <div class="relative w-full h-1 rounded-full overflow-hidden bg-line pointer-events-none">
-            <Slider.Fill class="absolute h-full rounded-full bg-playing" />
+          <div class="relative w-full h-1 rounded-sm overflow-hidden bg-line pointer-events-none">
+            <Slider.Fill class="absolute h-full bg-playing" />
           </div>
         </Slider.Track>
         {/* Thumb only visible on hover for that 'clean' look */}
         <Slider.Thumb 
           aria-label="Position in the song"
-          class="block w-3 h-3 rounded-full shadow-md bg-playing opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none focus-visible:opacity-100"
+          class="block w-3 h-3 rounded-md shadow-md bg-playing opacity-0 group-hover:opacity-100 transition-opacity focus:outline-none focus-visible:opacity-100"
         />
       </Slider.Root>
 

@@ -140,12 +140,12 @@ function Amount(props: { label: string; value: number; onChange: (value: number)
       <Slider.Label class="w-20 shrink-0 text-xs text-ink">{props.label}</Slider.Label>
       {/* the track is what reacts to clicks, so it's much taller than the line in it */}
       <Slider.Track class="relative flex h-full flex-1 items-center">
-        <div class="pointer-events-none relative h-1 w-full overflow-hidden rounded-full bg-line">
-          <Slider.Fill class="absolute h-full rounded-full bg-ink-muted transition-colors group-hover:bg-ink" />
+        <div class="pointer-events-none relative h-1 w-full overflow-hidden rounded-sm bg-line">
+          <Slider.Fill class="absolute h-full bg-ink-muted transition-colors group-hover:bg-ink" />
         </div>
         <Slider.Thumb
           aria-label={props.label}
-          class="block size-3 rounded-full bg-ink shadow-md focus:outline-none focus-visible:outline-2"
+          class="block size-3 rounded-md bg-ink shadow-md focus:outline-none focus-visible:outline-2"
         />
       </Slider.Track>
     </Slider>

@@ -29,9 +29,9 @@ export const explainError = (error: string) =>
 // would look like real progress
 export default function ProgressBar(props: { percent: number | null }) {
   return (
-    <div class="w-full h-1 rounded-full overflow-hidden bg-line">
+    <div class="w-full h-1 rounded-sm overflow-hidden bg-line">
       <div
-        class="h-full rounded-full origin-left bg-accent"
+        class="h-full origin-left bg-accent"
         classList={{
           "animate-pulse": props.percent === null,
           "transition-transform duration-300": props.percent !== null,

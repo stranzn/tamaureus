@@ -37,10 +37,11 @@
 /* ─── Corners ────────────────────────────────────────────────────────────────
 
    rounded-xl     big boxes: windows, the panels of a page
-   rounded-lg     buttons, text fields, switches, menus, rows, covers
-   rounded-md     small things inside those: icon buttons, thumbnails, the knob of a switch
-   rounded-full   only what's really round: play button, sliders, progress bars.
-                  Never a button with text or a field, that makes it a pill
+   rounded-lg     buttons (also play), text fields, switches, menus, rows, covers
+   rounded-md     small things inside those: icon buttons, thumbnails, the knob of a switch or
+                  slider
+   rounded-sm     thin bars: sliders, progress, scrollbars. More would make their ends round
+   rounded-full   only a dot, like the one on the download tab
 
    Nearly square, half of what Tailwind has. Change them here, for the whole app
    ──────────────────────────────────────────────────────────────────────────── */
@@ -48,6 +49,7 @@
   --radius-xl: 6px;
   --radius-lg: 4px;
   --radius-md: 3px;
+  --radius-sm: 1px;
 }
 
 /* ─── Colours ────────────────────────────────────────────────────────────────
@@ -292,22 +294,32 @@
     opacity: 1;
   }
 
-  ::-webkit-scrollbar-track {
+  /* Drawn here and not by the system, which rounds them and adds arrows. That only works without
+     scrollbar-width and scrollbar-color: with those, the browser ignores all of this */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
     background: transparent;
   }
 
+  /* 4px wide like the other bars. The see-through border around it can be grabbed as well, and
+     takes 3px off the corners */
   ::-webkit-scrollbar-thumb {
+    min-height: 2rem;
+    min-width: 2rem;
+    border: 3px solid transparent;
+    border-radius: calc(var(--radius-sm) + 3px);
     background-color: var(--color-line);
-    border-radius: 9999px;
+    background-clip: padding-box;
   }
 
-  ::-webkit-scrollbar-thumb:hover {
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
     background-color: var(--color-line-strong);
-  }
-
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-line) transparent;
   }
 }
 

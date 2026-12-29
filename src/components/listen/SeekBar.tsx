@@ -115,7 +115,7 @@ export default function SeekBar(props: { title: string }) {
       >
         <div
           class="relative w-full overflow-hidden bg-ink/25"
-          classList={{ "h-2 rounded-full": !bars(), "h-full": !!bars() }}
+          classList={{ "h-2 rounded-md": !bars(), "h-full": !!bars() }}
           style={{ "clip-path": bars() ? `path("${bars()}")` : undefined }}
         >
           <Show when={hovered()}>
