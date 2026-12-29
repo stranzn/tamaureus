@@ -343,7 +343,7 @@ export default function DownloadPage() {
                     value={ytdlpStore.format()}
                     onChange={(e) => ytdlpStore.setFormat(e.currentTarget.value as DownloadFormat)}
                     disabled={!ytdlpStore.isReady()}
-                    class="appearance-none cursor-pointer h-full pl-3 pr-8 rounded-md bg-field text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default"
+                    class="block appearance-none cursor-pointer h-full py-0 pl-3 pr-8 rounded-md bg-field text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default"
                   >
                     <For each={DOWNLOAD_FORMATS}>
                       {(f) => <option value={f.value}>{f.label}</option>}

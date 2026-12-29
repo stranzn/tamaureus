@@ -23,7 +23,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::sync::oneshot;
 
-use crate::models::{AppState, ExtractedTrack};
+use crate::models::{AppState, ExtractedTrack, Track};
 use crate::user_config::read_settings;
 use crate::utils::tag_reader::{year_in, DEFAULT_COVER};
 use crate::utils::tag_writer::write_tags;
@@ -120,6 +120,17 @@ pub(super) struct YtdlpMetadata {
 pub struct DownloadResult {
     pub id: i64,
     pub duplicate: bool,
+    // nothing was done yet: the user has to say what to do, as this song has the same name
+    pub same: Option<Track>,
+}
+
+// when there's a song by the same artist with the same title already
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnSame {
+    Ask,
+    KeepMine, // and discard the download
+    AddBoth,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -799,6 +810,7 @@ pub async fn confirm_track_import(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
     extracted: ExtractedTrack,
+    on_same: OnSame,
 ) -> Result<DownloadResult, String> {
     let staged_path = ensure_in_pending_dir(&app, Path::new(&extracted.file_path))?;
 
@@ -822,32 +834,34 @@ pub async fn confirm_track_import(
     );
     let preferred_path = music_dir.join(format!("{stem}.{ext}"));
 
-    // same artist + title already in the library -> treat as a duplicate
-    if let Some(existing_id) = state
-        .track_exists(&preferred_path.to_string_lossy())
-        .await?
-    {
-        if preferred_path.exists() {
-            let _ = tokio::fs::remove_file(&staged_path).await;
-        } else {
+    if let Some(same) = state.find_same_song(&title, &artist).await? {
+        let path = PathBuf::from(&same.file_path);
+        let is_same_kind = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(&ext));
+        let is_file_lost = !path.exists() && path.parent().is_some_and(Path::exists);
+        if is_file_lost && is_same_kind {
             // the db row outlived its file; put the new download where the row expects it
-            move_file(&staged_path, &preferred_path).await?;
+            move_file(&staged_path, &path).await?;
+            return Ok(DownloadResult { id: same.id, duplicate: true, same: None });
         }
-        return Ok(DownloadResult {
-            id: existing_id,
-            duplicate: true,
-        });
+        // it can be another version, like a live one, so only the user knows
+        match on_same {
+            _ if is_file_lost => {}
+            OnSame::AddBoth => {}
+            OnSame::Ask => {
+                return Ok(DownloadResult { id: same.id, duplicate: true, same: Some(same) })
+            }
+            OnSame::KeepMine => {
+                let _ = tokio::fs::remove_file(&staged_path).await;
+                return Ok(DownloadResult { id: same.id, duplicate: true, same: None });
+            }
+        }
     }
 
-    // also when it was downloaded in another format
-    for other in EXTENSIONS {
-        let path = music_dir.join(format!("{stem}.{other}"));
-        if other == ext || !path.exists() {
-            continue;
-        }
-        if let Some(existing_id) = state.track_exists(&path.to_string_lossy()).await? {
-            let _ = tokio::fs::remove_file(&staged_path).await;
-            return Ok(DownloadResult { id: existing_id, duplicate: true });
+    // a song that was renamed since, and whose file is gone
+    if !preferred_path.exists() {
+        if let Some(id) = state.track_exists(&preferred_path.to_string_lossy()).await? {
+            move_file(&staged_path, &preferred_path).await?;
+            return Ok(DownloadResult { id, duplicate: true, same: None });
         }
     }
 
@@ -878,6 +892,7 @@ pub async fn confirm_track_import(
     Ok(DownloadResult {
         id: id.abs(),
         duplicate: id < 0,
+        same: None,
     })
 }
 

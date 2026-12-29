@@ -389,6 +389,17 @@ impl Database {
         Ok(maybe_id)
     }
 
+    pub async fn find_same_song(&self, title: &str, artist: &str) -> Result<Option<Track>, String> {
+        let songs: Vec<Track> =
+            sqlx::query_as(&format!("{TRACK_SELECT} WHERE t.title = ? COLLATE NOCASE ORDER BY t.id"))
+                .bind(title.trim())
+                .fetch_all(&self.db)
+                .await
+                .map_err(db_err)?;
+        let artist = name_key(artist);
+        Ok(songs.into_iter().find(|song| name_key(&song.artist_name) == artist))
+    }
+
     // Songs that were downloaded before their upload year was kept: it's what their mp3 has as
     // its date. The release date, which newer ones have there, is never only a year without
     // also being in release_year
@@ -801,6 +812,15 @@ pub async fn update_track(
 }
 
 #[tauri::command]
+pub async fn find_same_song(
+    state: tauri::State<'_, Database>,
+    title: String,
+    artist: String,
+) -> Result<Option<Track>, String> {
+    state.find_same_song(&title, &artist).await
+}
+
+#[tauri::command]
 pub async fn get_track_details(
     state: tauri::State<'_, Database>,
     track_id: i64,
@@ -893,6 +913,19 @@ mod tests {
             years.push(year);
         }
         assert_eq!(years, [Some("1987-11-12".to_string()), None, None, Some("2021".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn finds_songs_with_the_same_name() {
+        let lib = test_library().await;
+        let id = lib.add_track(song("Song", "A feat. B")).await.unwrap();
+        let find = |title: &'static str, artist: &'static str| {
+            let lib = &lib;
+            async move { lib.find_same_song(title, artist).await.unwrap().map(|t| t.id) }
+        };
+        assert_eq!(find(" song ", "a FEAT. b").await, Some(id));
+        assert_eq!(find("Song (Live)", "A feat. B").await, None);
+        assert_eq!(find("Song", "C").await, None);
     }
 
     #[tokio::test]
