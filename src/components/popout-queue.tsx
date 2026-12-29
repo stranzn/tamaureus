@@ -22,7 +22,6 @@ export default function PopoutQueueList(props: {
     >
       {/* beside the player it's below the buttons of the window */}
       <h2
-        data-tauri-drag-region
         class="flex shrink-0 items-center px-4 text-xs font-semibold"
         classList={{ "h-10": props.isBeside, "h-9": !props.isBeside }}
       >

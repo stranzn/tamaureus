@@ -3,15 +3,17 @@ import { createStore } from "solid-js/store";
 import { emitTo, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import ArtBackdrop from "./art-backdrop";
-import { DotsSixVertical, X } from "./icons";
+import { DotsSixVertical, SpeakerHigh, SpeakerX, X } from "./icons";
 import Controls, { PlayButtons } from "./player_components/controls";
 import { ScrollingTitle } from "./player_components/song-info";
+import Volume from "./player_components/volume";
+import PopoutMenu from "./popout-menu";
 import PopoutQueueList from "./popout-queue";
 import PopoutSettings from "./popout-settings";
 import defaultCover from "../assets/default-cover.gif";
 import { blurredCover, showQueue } from "../store/popoutSettings";
 import { onSpace } from "../utils/keyboard";
-import { isMac } from "../utils/platform";
+import { isLinux, isMac } from "../utils/platform";
 import {
   POPOUT_CONTROL,
   POPOUT_QUEUE,
@@ -73,16 +75,16 @@ function ResizeEdges() {
   );
 }
 
-// The place to grab the window, with the same dots as a song in the queue. On top of a large
-// window, and on the left of the others
+// The only place to grab the window, with the same dots as a song in the queue. On top of a large
+// window, and on the left of the others. Its room stays free while it's hidden, so nothing moves
 function Grip(props: { isLarge: boolean }) {
   return (
     <div
       data-tauri-drag-region
-      class="flex shrink-0 cursor-grab items-center justify-center text-ink/80 transition-colors
-        hover:text-ink active:cursor-grabbing"
+      class="flex shrink-0 cursor-grab items-center justify-center text-ink/80 opacity-0
+        transition group-hover/popout:opacity-100 hover:text-ink active:cursor-grabbing"
       classList={{
-        "absolute inset-x-0 top-0 h-10": props.isLarge,
+        "absolute top-0 left-1/2 h-10 w-16 -translate-x-1/2": props.isLarge,
         "relative h-full w-7": !props.isLarge,
       }}
       title="Move"
@@ -96,7 +98,6 @@ function Grip(props: { isLarge: boolean }) {
   );
 }
 
-// Besides the grip, everything that isn't a button or a slider also moves it
 export default function PopoutPlayer() {
   const [state, setState] = createStore<PopoutState>({
     title: "Nothing playing",
@@ -107,6 +108,8 @@ export default function PopoutPlayer() {
     duration: 0,
     shuffle: false,
     repeat: "none",
+    volume: 100,
+    isMuted: false,
   });
   const [preview, setPreview] = createSignal<number | null>(null); // during a drag
   const [isDragging, setIsDragging] = createSignal(false);
@@ -150,6 +153,44 @@ export default function PopoutPlayer() {
 
   const progress = () => (state.duration > 0 ? Math.min(1, state.time / state.duration) : 0);
 
+  // What was just picked here. The main window's answers come a moment later, and would pull the
+  // slider back while it's still being moved
+  const [picked, setPicked] = createSignal<number | null>(null);
+  let pickedTimer: number | undefined;
+  onCleanup(() => clearTimeout(pickedTimer));
+  const volume = () => picked() ?? (state.isMuted ? 0 : state.volume);
+  const changeVolume = (value: number) => {
+    setPicked(value);
+    clearTimeout(pickedTimer);
+    pickedTimer = window.setTimeout(() => setPicked(null), 300);
+    send("volume", value);
+  };
+
+  // Scrolling over the player also changes it, by up to 5% with each step of a mouse wheel. A
+  // touchpad sends many small ones, which are added up
+  const [isScrolling, setIsScrolling] = createSignal(false); // or just was
+  let scrolled = 0;
+  let scrollTimer: number | undefined;
+  onCleanup(() => clearTimeout(scrollTimer));
+  const onWheel = (e: WheelEvent) => {
+    if (e.ctrlKey || e.deltaY === 0) return;
+    scrolled += Math.max(-5, Math.min(5, -e.deltaY / 12));
+    const change = Math.trunc(scrolled);
+    if (change === 0) return;
+    scrolled -= change;
+    // up from silence continues where it was before
+    const from = picked() ?? state.volume;
+    if (change > 0 || volume() > 0) {
+      changeVolume(Math.max(0, Math.min(100, Math.round(from) + change)));
+    }
+    setIsScrolling(true);
+    clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => {
+      scrolled = 0;
+      setIsScrolling(false);
+    }, 1000);
+  };
+
   const buttons = {
     onPlayPause: () => send("toggle"),
     onPrev: () => send("previous"),
@@ -160,21 +201,26 @@ export default function PopoutPlayer() {
     <>
       <ScrollingTitle text={state.title} />
       {/* as high without an artist, so nothing moves */}
-      <p class="min-h-4 truncate text-xs text-ink/80">{state.artist}</p>
+      <p class="min-h-4 truncate text-xs text-ink/80">
+        {isScrolling() ? `Volume ${Math.round(volume())}%` : state.artist}
+      </p>
     </>
   );
 
   return (
     <div
-      class="group/popout relative flex h-screen overflow-hidden border border-line bg-canvas text-ink select-none"
-      classList={{ "flex-col": queueRoom() !== "beside" }}
+      class="group/popout relative flex h-screen overflow-hidden bg-canvas text-ink select-none"
+      classList={{
+        "flex-col": queueRoom() !== "beside",
+        // Windows and macOS already draw a line around it
+        "border border-line": isLinux,
+      }}
     >
       <Show when={blurredCover()}>
         <ArtBackdrop src={state.cover} class="inset-0" />
       </Show>
 
       <div
-        data-tauri-drag-region
         class="@container relative flex min-h-0 min-w-0"
         classList={{
           "flex-col": isLarge(),
@@ -182,12 +228,12 @@ export default function PopoutPlayer() {
           "h-[55%] shrink-0": isBelow(),
           "flex-1": !isBelow(),
         }}
+        onWheel={onWheel}
       >
         <Grip isLarge={isLarge()} />
 
         {/* as large as fits in what the controls leave free */}
         <div
-          data-tauri-drag-region
           class="relative flex items-center justify-center"
           classList={{
             "mt-10 min-h-0 flex-1 [container-type:size]": isLarge(),
@@ -195,7 +241,6 @@ export default function PopoutPlayer() {
           }}
         >
           <img
-            data-tauri-drag-region
             src={state.cover}
             alt=""
             draggable={false}
@@ -211,12 +256,11 @@ export default function PopoutPlayer() {
           when={isSmall()}
           fallback={
             <div
-              data-tauri-drag-region
               class="relative flex min-w-0 flex-col"
               classList={{ "shrink-0 gap-3 p-4": isLarge(), "flex-1 gap-2 p-3": !isLarge() }}
             >
               {/* the padding is for the buttons of the window */}
-              <div data-tauri-drag-region class="min-w-0" classList={{ "pr-13": !isLarge() }}>
+              <div class="min-w-0" classList={{ "pr-19": !isLarge() }}>
                 <Song />
               </div>
               <Controls
@@ -238,16 +282,15 @@ export default function PopoutPlayer() {
           }
         >
           <div
-            data-tauri-drag-region
             class="relative flex min-w-0 flex-1 items-center gap-3 pr-10 pl-3"
                     >
-            <div data-tauri-drag-region class="min-w-0 flex-1">
+            <div class="min-w-0 flex-1">
               <Song />
             </div>
             <PlayButtons {...buttons} isPlaying={state.isPlaying} basic />
           </div>
           {/* only to look at, there's no room to click it */}
-          <div class="absolute inset-x-0 bottom-0 h-0.5 bg-line" aria-hidden="true">
+          <div class="absolute inset-x-0 bottom-0 h-0.5 bg-ink/15" aria-hidden="true">
             <div class="h-full bg-playing" style={{ width: `${progress() * 100}%` }} />
           </div>
         </Show>
@@ -264,15 +307,33 @@ export default function PopoutPlayer() {
 
       {/* in the corners on the right of a small window, otherwise next to each other on top */}
       <div
-        data-tauri-drag-region
         class="absolute top-1.5 right-1.5 z-10 flex"
-        classList={{ "bottom-1.5 flex-col-reverse justify-between": isSmall() }}
+        classList={{ "bottom-1.5 flex-col-reverse justify-between [&>button]:p-1": isSmall() }}
       >
         <PopoutSettings
           buttonClass={windowButton}
           isSmall={isSmall()}
           hasRoomForQueue={queueRoom() !== null}
         />
+        <PopoutMenu
+          label="Volume"
+          title="Volume"
+          icon={volume() === 0 ? <SpeakerX size={14} /> : <SpeakerHigh size={14} />}
+          buttonClass={windowButton}
+          isSmall={isSmall()}
+          class="p-2 pr-4"
+        >
+          <Volume
+            volume={[volume()]}
+            isMuted={false}
+            onVolumeChange={([value]) => changeVolume(value)}
+            onToggleMute={() => {
+              setPicked(null);
+              send("mute");
+            }}
+            sliderClass={isSmall() ? "flex-1" : "w-40"}
+          />
+        </PopoutMenu>
         {/* macOS has its own button, on the left */}
         <Show when={!isMac}>
           <button

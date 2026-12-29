@@ -30,7 +30,9 @@ function createPopoutStore() {
     else if (action === "previous") void queueStore.skipPrev();
     else if (action === "shuffle") void queueStore.toggleShuffle();
     else if (action === "repeat") void queueStore.cycleRepeat();
+    else if (action === "mute") void playerStore.toggleMute();
     else if (value === undefined) return;
+    else if (action === "volume") void playerStore.setVolumeLevel([value]);
     else if (action === "seek") void playerStore.seek(value);
     else if (action === "jump") {
       // the queue may have changed since the popout heard about it
@@ -55,6 +57,8 @@ function createPopoutStore() {
       duration: playerStore.duration(),
       shuffle: queueStore.shuffleEnabled(),
       repeat: queueStore.repeatMode(),
+      volume: playerStore.volume()[0],
+      isMuted: playerStore.isMuted(),
     };
     tell(POPOUT_STATE, state);
   });

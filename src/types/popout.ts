@@ -12,6 +12,8 @@ export interface PopoutState {
   duration: number;
   shuffle: boolean;
   repeat: "none" | "one" | "all";
+  volume: number; // 0 to 100
+  isMuted: boolean;
 }
 
 export interface PopoutSong {
@@ -27,7 +29,8 @@ export interface PopoutQueue {
   total: number;
 }
 
-// popout -> main window. The number is for "seek", in seconds, and "jump", the id of a song
+// popout -> main window. The number is for "seek", in seconds, "volume", 0 to 100, and "jump",
+// the id of a song
 export type PopoutAction =
   | "toggle"
   | "next"
@@ -35,6 +38,8 @@ export type PopoutAction =
   | "seek"
   | "shuffle"
   | "repeat"
+  | "volume"
+  | "mute"
   | "jump";
 export type PopoutControl = [PopoutAction, number?];
 

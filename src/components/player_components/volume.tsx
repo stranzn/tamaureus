@@ -7,6 +7,7 @@ interface VolumeProps {
   isMuted: boolean;
   onVolumeChange: (value: number[]) => void;
   onToggleMute: () => void;
+  sliderClass?: string; // its width
 }
 
 const Volume: Component<VolumeProps> = (props) => {
@@ -25,7 +26,7 @@ const Volume: Component<VolumeProps> = (props) => {
         onChange={props.onVolumeChange}
         maxValue={100}
         step={1}
-        class="group relative flex items-center select-none touch-none w-24 h-6 cursor-pointer"
+        class={`group relative flex items-center select-none touch-none h-6 cursor-pointer ${props.sliderClass ?? 'w-24'}`}
       >
         {/* The track is what reacts to clicks, so it's much taller than the line in it */}
         <Slider.Track class="flex items-center w-full h-full">
