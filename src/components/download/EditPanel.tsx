@@ -122,12 +122,15 @@ function Fields(props: { id: string; job: DownloadJob }) {
         if (isDownloading) return "Do this for all songs with this album";
         return count > 1 ? `Do this for all ${count} songs with this album` : null;
       },
+      always: ytdlpStore.isAlbum(props.job),
       initial: props.job.edits?.album_id === undefined,
       onChoose: (albumId, albums, forAll) =>
         ytdlpStore.answerAlbum(id, albumId, albums, forAll),
     },
   });
-  details.load(ytdlpStore.songOf(props.job));
+  const load = () =>
+    details.load({ ...ytdlpStore.songOf(props.job), upload_year: props.job.track?.upload_year });
+  load();
 
   // ready to type, in the field that has the problem
   let form!: HTMLDivElement;
@@ -143,7 +146,7 @@ function Fields(props: { id: string; job: DownloadJob }) {
 
   const undo = () => {
     ytdlpStore.undoEdits(id);
-    details.load(ytdlpStore.songOf(props.job));
+    load();
   };
 
   return (

@@ -10,6 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::models::ExtractedTrack;
+use crate::utils::tag_reader::read_year;
 
 type Fields = Vec<(ItemKey, Vec<String>)>;
 
@@ -29,6 +30,19 @@ fn album_fields(track: &ExtractedTrack) -> Fields {
         (ItemKey::AlbumTitle, vec![track.album.clone()]),
         (ItemKey::AlbumArtist, vec![track.album_artist.clone().unwrap_or_default()]),
     ]
+}
+
+fn year_fields(track: &ExtractedTrack) -> Fields {
+    let year = track.release_year.map(|year| year.to_string());
+    vec![(ItemKey::RecordingDate, year.into_iter().collect()), (ItemKey::Year, Vec::new())]
+}
+
+// what isn't known stays as it is in the file
+fn number_fields(track: &ExtractedTrack) -> Fields {
+    [(ItemKey::TrackNumber, track.track_number), (ItemKey::TrackTotal, track.track_total)]
+        .into_iter()
+        .filter_map(|(key, number)| Some((key, vec![number?.to_string()])))
+        .collect()
 }
 
 // ID3v2 keeps several values (artists, genres...) in one frame, separated by NUL. lofty only
@@ -89,7 +103,13 @@ fn write_fields(path: &Path, fields: Fields) -> Result<(), String> {
 
 // for a new song: all of the details the user confirmed
 pub fn write_tags(path: &Path, track: &ExtractedTrack) -> Result<(), String> {
-    write_fields(path, [title_fields(track), artist_fields(track), album_fields(track)].concat())
+    let mut fields =
+        [title_fields(track), artist_fields(track), album_fields(track), number_fields(track)].concat();
+    // the file can have the whole date, which only has to go when the year is another one
+    if read_year(&path.to_string_lossy()) != track.release_year {
+        fields.extend(year_fields(track));
+    }
+    write_fields(path, fields)
 }
 
 // For a song that's in the library: only what's different. Returns the new size of the file,
@@ -104,6 +124,12 @@ pub fn update_tags(before: &ExtractedTrack, after: &ExtractedTrack) -> Result<Op
     }
     if before.album != after.album || before.album_artists != after.album_artists {
         fields.extend(album_fields(after));
+    }
+    if before.release_year != after.release_year {
+        fields.extend(year_fields(after));
+    }
+    if before.track_number != after.track_number {
+        fields.extend(number_fields(after));
     }
     if fields.is_empty() {
         return Ok(None);
@@ -180,6 +206,60 @@ mod tests {
         let file = Probe::open(&path).unwrap().read().unwrap();
         let genres: Vec<_> = file.primary_tag().unwrap().get_strings(&ItemKey::Genre).collect();
         assert_eq!(genres, ["Jazz", "Funk"]);
+        fs::remove_file(path).unwrap();
+    }
+
+    // needs real songs: TAMA_TEST_AUDIO=/folder cargo test --lib track_numbers -- --ignored
+    #[test]
+    #[ignore]
+    fn track_numbers_are_written_to_every_kind_of_file() {
+        let folder = std::env::var("TAMA_TEST_AUDIO").expect("set TAMA_TEST_AUDIO");
+        for ext in ["m4a", "mp3", "ogg"] {
+            let path = std::env::temp_dir().join(format!("tama-number-{}.{ext}", std::process::id()));
+            fs::copy(Path::new(&folder).join(format!("{ext}.{ext}")), &path).unwrap();
+            let before = details(&path);
+            let after =
+                ExtractedTrack { track_number: Some(3), track_total: Some(10), ..before.clone() };
+            update_tags(&before, &after).unwrap().unwrap();
+            let read = extract_track_metadata(&before.file_path).unwrap();
+            assert_eq!((read.track_number, read.track_total), (Some(3), Some(10)), "{ext}");
+            // the Listen page gets the total from these
+            let tags = crate::utils::tag_reader::read_text_tags(&before.file_path);
+            assert!(tags.contains(&("TRACKTOTAL".into(), "10".into())), "{ext}: {tags:?}");
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn unknown_track_numbers_stay_in_the_file() {
+        let path = silent_wav("numbers");
+        let numbered =
+            ExtractedTrack { track_number: Some(3), track_total: Some(10), ..details(&path) };
+        write_tags(&path, &numbered).unwrap();
+        write_tags(&path, &details(&path)).unwrap();
+        let read = extract_track_metadata(&numbered.file_path).unwrap();
+        assert_eq!((read.track_number, read.track_total), (Some(3), Some(10)));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn the_year_only_replaces_the_date_when_it_changes() {
+        let path = silent_wav("year");
+        let date = |path: &Path| {
+            let file = Probe::open(path).unwrap().read().unwrap();
+            file.primary_tag().unwrap().get_string(&ItemKey::RecordingDate).map(str::to_string)
+        };
+        let old = ExtractedTrack { release_year: Some(1987), ..details(&path) };
+        write_fields(&path, vec![(ItemKey::RecordingDate, vec!["1987-11-12".into()])]).unwrap();
+        write_tags(&path, &old).unwrap();
+        assert_eq!(date(&path).as_deref(), Some("1987-11-12"));
+
+        let new = ExtractedTrack { release_year: Some(1988), ..old.clone() };
+        update_tags(&old, &new).unwrap();
+        assert_eq!(date(&path).as_deref(), Some("1988"));
+        let none = ExtractedTrack { release_year: None, ..old };
+        update_tags(&new, &none).unwrap();
+        assert_eq!(date(&path), None);
         fs::remove_file(path).unwrap();
     }
 

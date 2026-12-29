@@ -4,6 +4,7 @@ import ThumbCell from "../playlist/ThumbCell";
 import ProgressBar, { explainError, iconButton, smallButton } from "./shared";
 import SongCover from "./SongCover";
 import { ytdlpStore, type DownloadJob } from "../../store/ytdlpStore";
+import { formatDuration } from "../../utils/format";
 import { imageUrl } from "../../utils/image";
 
 // a song of a playlist that's being downloaded
@@ -14,14 +15,17 @@ export default function BatchSong(props: { job: DownloadJob }) {
   const isOpen = () => ytdlpStore.state.editingId === job().id;
   const canEdit = () => job().status === "ready";
   const isPending = () => job().status === "queued" || job().status === "downloading";
-  const failed = () => job().status === "error" || job().issue === "failed";
+  const issue = () => ytdlpStore.issueToShow(job());
+  const failed = () => job().status === "error" || issue() === "failed";
 
   const problem = () => {
     if (job().status === "error") return explainError(job().error ?? "");
     if (job().status !== "ready") return null;
-    switch (job().issue) {
+    switch (issue()) {
       case "album":
         return `Check the album, you already have another ${song().album}`;
+      case "same":
+        return `You have a song with this name, ${formatDuration(job().sameSong?.duration_ms ?? 0)} long. This one is ${formatDuration(job().track?.duration_ms ?? 0)}`;
       case "title":
         return "This song needs a title";
       case "failed":
@@ -92,9 +96,14 @@ export default function BatchSong(props: { job: DownloadJob }) {
             </span>
           </Show>
         </span>
-        <Show when={canEdit() && !job().issue}>
+        <Show when={canEdit() && !issue()}>
           <span class="flex shrink-0 items-center gap-3 pr-1 text-xs text-ink-muted">
-            <Show when={ytdlpStore.isEdited(job())}>Edited</Show>
+            <Show
+              when={job().sameSong && job().onSame === "keep_mine"}
+              fallback={<Show when={ytdlpStore.isEdited(job())}>Edited</Show>}
+            >
+              Keeps yours
+            </Show>
             <PencilSimple
               size={16}
               class={`transition-colors ${isOpen() ? "text-accent" : "group-hover:text-ink"}`}
@@ -129,7 +138,15 @@ export default function BatchSong(props: { job: DownloadJob }) {
             Try again
           </button>
         </Show>
-        <Show when={canEdit() && job().issue && !failed()}>
+        <Show when={canEdit() && issue() === "same"}>
+          <button class={smallButton} onClick={() => ytdlpStore.answerSame(job().id, "keep_mine")}>
+            Keep mine
+          </button>
+          <button class={smallButton} onClick={() => ytdlpStore.answerSame(job().id, "add_both")}>
+            Add both
+          </button>
+        </Show>
+        <Show when={canEdit() && issue() && issue() !== "same" && !failed()}>
           <button class={smallButton} onClick={() => ytdlpStore.setEditing(job().id)}>
             Edit
           </button>

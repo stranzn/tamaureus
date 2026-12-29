@@ -209,6 +209,7 @@ export default function Library() {
         albumArtists={meta().albumArtists}
         trackNumber={meta().trackNumber}
         discNumber={meta().discNumber}
+        releaseYear={meta().releaseYear}
         fileFormat={meta().fileFormat}
         fileSize={meta().fileSize}
         durationMs={meta().duration}

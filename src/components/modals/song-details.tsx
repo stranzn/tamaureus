@@ -16,6 +16,7 @@ export interface SongFields {
   album: string;
   album_artist: string | null;
   album_artists: string[];
+  release_year: number | null; // null = unknown
   // which of the albums with the same title it belongs to: null = none of them,
   // undefined = not chosen yet
   album_id?: number | null;
@@ -36,11 +37,12 @@ interface Options {
 // for one of several songs: the choice between albums with the same title can go for all of them
 interface ForAll {
   label: () => string | null; // null = there are no others
+  always?: boolean; // goes for all of them without asking
   initial: boolean;
   onChoose: (id: number | null, albums: number[], forAll: boolean) => void;
 }
 
-// The title, artists and album of a song that's being added or edited, and which album in the
+// The title, artists, album and release year of a song that's being added or edited, and which album in the
 // library they lead to. For the windows that do that and the edit panel of downloads
 export function createSongDetails(options: Options) {
   const [title, setTitle] = createSignal("");
@@ -57,6 +59,11 @@ export function createSongDetails(options: Options) {
   const noChoice = options.preselectAlbum ? null : undefined;
   const [joinAlbumId, setJoinAlbumId] = createSignal<number | null | undefined>(noChoice);
 
+  const [year, setYear] = createSignal<number | null>(null);
+  const [yearText, setYearText] = createSignal(""); // may not be a year yet
+  // of a download. Only offered as the release year: it can be decades later
+  const [uploadYear, setUploadYear] = createSignal<number | null>(null);
+
   const artistFields = () => ({ artist: credit(), artists: artists().map((a) => a.name) });
   const albumFields = () => ({
     album: album(),
@@ -72,7 +79,10 @@ export function createSongDetails(options: Options) {
   let replacedAlbumArtist: { credit: string; names: string[] } | null = null;
   let choiceLoaded = false; // the album was chosen before, so it isn't reset
 
-  const load = (song: SongFields) => {
+  const load = (song: SongFields & { upload_year?: number | null }) => {
+    setYear(song.release_year);
+    setYearText(String(song.release_year ?? ""));
+    setUploadYear(song.upload_year ?? null);
     setTitle(song.title);
     setArtistDraft("");
     setCredit(song.artist);
@@ -96,6 +106,17 @@ export function createSongDetails(options: Options) {
     setTitle(text);
     options.onEdit?.({ title: text });
   };
+
+  // the last whole year counts, until there's another one or none
+  const changeYear = (text: string) => {
+    const digits = text.replace(/\D/g, "").slice(0, 4);
+    setYearText(digits);
+    if (yearProblem()) return;
+    setYear(digits ? Number(digits) : null);
+    options.onEdit?.({ release_year: year() });
+  };
+  const yearProblem = () =>
+    /^([1-9]\d{3})?$/.test(yearText()) ? null : "The release year needs 4 digits, like 1987";
 
   // written: how they're credited, if that isn't just their names
   const changeArtists = (next: ArtistCredit[], written?: string) => {
@@ -167,7 +188,8 @@ export function createSongDetails(options: Options) {
     setJoinAlbumId(id);
     const match = albumMatch();
     if (options.forAll && match.status === "suggested") {
-      const all = isForAll() && options.forAll.label() !== null;
+      const { always, label } = options.forAll;
+      const all = always || (isForAll() && label() !== null);
       options.forAll.onChoose(id, match.albums.map((a) => a.id), all);
     } else options.onEdit?.({ album_id: id });
   };
@@ -236,6 +258,7 @@ export function createSongDetails(options: Options) {
     ...artistFields(),
     ...albumFields(),
     album_id: joinAlbumId() ?? null,
+    release_year: year(),
   });
 
   return {
@@ -246,14 +269,19 @@ export function createSongDetails(options: Options) {
     album,
     albumArtist,
     albumMatch,
+    year,
+    yearText,
+    yearProblem,
+    uploadYear,
     joinAlbumId,
     currentAlbumId: options.currentAlbumId,
-    forAllLabel: () => options.forAll?.label() ?? null,
+    forAllLabel: () => (options.forAll?.always ? null : options.forAll?.label()) ?? null,
     isForAll,
     toggleForAll,
     load,
     values,
     changeTitle,
+    changeYear,
     setArtistDraft,
     commitArtistDraft,
     removeArtist,
@@ -307,6 +335,51 @@ export function SongFieldsForm(props: { details: SongDetails }) {
         </div>
         <AlbumMatchInfo details={details} />
       </div>
+
+      <YearField details={details} />
+    </div>
+  );
+}
+
+function YearField(props: { details: SongDetails }) {
+  const details = props.details;
+  const [isTyping, setIsTyping] = createSignal(false);
+
+  return (
+    <div class="space-y-1">
+      <label class="block space-y-1">
+        <span class="block text-xs text-ink font-semibold">Release year</span>
+        <input
+          type="text"
+          inputmode="numeric"
+          value={details.yearText()}
+          onInput={(e) => {
+            details.changeYear(e.currentTarget.value);
+            e.currentTarget.value = details.yearText(); // without what isn't a number
+          }}
+          onFocus={() => setIsTyping(true)}
+          onBlur={() => setIsTyping(false)}
+          placeholder="Unknown"
+          class={`${textField} block w-28 px-4 py-3 text-sm tabular-nums`}
+        />
+      </label>
+      <Show when={!isTyping() && details.yearProblem()}>
+        <p class="text-xs text-danger">{details.yearProblem()}</p>
+      </Show>
+      <Show when={!details.yearText() && details.uploadYear()}>
+        {(uploaded) => (
+          <p class="text-xs text-ink-muted">
+            Only the upload year is known, {uploaded()}.{" "}
+            <button
+              type="button"
+              onClick={() => details.changeYear(String(uploaded()))}
+              class="text-accent underline underline-offset-2 hover:text-accent-hover"
+            >
+              Use {uploaded()}
+            </button>
+          </p>
+        )}
+      </Show>
     </div>
   );
 }

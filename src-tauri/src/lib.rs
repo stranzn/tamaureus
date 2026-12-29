@@ -141,6 +141,10 @@ pub fn run() {
                 if let Err(e) = utils::download_track::cleanup_download_dirs(&handle).await {
                     eprintln!("download cleanup failed: {e}");
                 }
+                let library = handle.state::<models::AppState>();
+                if let Err(e) = library.find_upload_years().await {
+                    eprintln!("could not find the upload years of older downloads: {e}");
+                }
             });
 
             Ok(())
@@ -160,6 +164,8 @@ pub fn run() {
             db::get_track_details,
             db::get_track_fields,
             db::update_track,
+            db::find_same_song,
+            db::number_album_songs,
             db::add_track,
             db::remove_track,
             waveform::get_waveform,
@@ -219,6 +225,7 @@ pub fn run() {
             utils::ytdlp_controller::install_download_tool,
             utils::ytdlp_controller::check_ytdlp_update,
             utils::playlist_listing::list_playlist,
+            utils::playlist_listing::find_downloaded_song,
             utils::download_track::download_song,
             utils::download_track::cancel_song_download,
             utils::download_track::confirm_track_import,

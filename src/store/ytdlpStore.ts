@@ -1,4 +1,4 @@
-import { createEffect, createRoot } from "solid-js";
+import { createEffect, createRoot, createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -6,7 +6,7 @@ import { setDownloadsWaiting } from "./downloadStatus";
 import { loadSongs } from "./libraryStore";
 import { loadPlaylists } from "./playlistStore";
 import { cleanCredit, splitCredit } from "../utils/artists";
-import type { AlbumMatch } from "../types/library";
+import type { AlbumMatch, Track } from "../types/library";
 import type { SongFields } from "../components/modals/song-details";
 
 // ---- types mirrored from the Rust side ----
@@ -58,13 +58,26 @@ export interface ExtractedTrack {
   album_artist: string | null;
   album_artists: string[];
   track_number: number | null;
+  track_total: number | null;
   disc_number: number | null;
+  release_year: number | null;
+  upload_year: number | null;
   duration_ms: number;
   file_format: string;
   file_size: number;
   thumbnail_base64: string | null;
   thumbnail_mime: string | null;
 }
+
+// mirrors the Rust DownloadResult struct
+export interface DownloadResult {
+  id: number;
+  duplicate: boolean;
+  same: Track | null; // it isn't added yet: is it the same song as this one?
+}
+
+// mirrors the Rust OnSame enum
+export type OnSame = "ask" | "keep_mine" | "add_both";
 
 // mirrors the Rust PlaylistEntry struct
 interface PlaylistEntry {
@@ -75,6 +88,8 @@ interface PlaylistEntry {
   available: boolean; // false = private or deleted
   track_id: number | null; // the song in the library, if it was downloaded before
   thumbnail: string | null; // a link
+  track_number: number | null; // only for an album
+  needs_number: boolean; // it's in the library, on this album, but without a number
 }
 
 // ---- store ----
@@ -90,24 +105,37 @@ export type JobStatus =
   | "cancelled"
   | "error";
 
+// same as AudioFormat in download_track.rs. The first one is the default
+export const DOWNLOAD_FORMATS = [
+  { value: "m4a", label: "M4A" },
+  { value: "mp3", label: "MP3" },
+  { value: "ogg", label: "OGG" },
+] as const;
+export type DownloadFormat = (typeof DOWNLOAD_FORMATS)[number]["value"];
+
 export interface DownloadJob {
   id: string;
   url: string;
+  format: DownloadFormat;
   status: JobStatus;
   stage: SongProgress["stage"];
   percent: number | null;
   track: ExtractedTrack | null;
   error: string | null;
   playlistUrl: string | null; // the playlist the link was opened from, to offer all of it
+  sameSong: Track | null; // the one in the library with the same link or name
+  downloadAnyway: boolean; // although it was downloaded before
   // only for a song of a playlist
   batchId: string | null;
   position: number; // in the playlist
+  trackNumber: number | null; // if that's an album
   // from the playlist, until the song's own details are known
   title: string | null;
   artist: string;
   thumbnail: string | null;
   edits: Partial<SongFields> | null; // what the user changed
   issue: Issue | null; // why it can't be added without the user
+  onSame: OnSame; // what to do when there's a song with the same name
   sameTitle: number[]; // the albums it could be part of, when only the user knows
 }
 
@@ -120,6 +148,7 @@ interface AlbumAnswer {
 
 export type Issue =
   | "title" // it has none
+  | "same" // there's a song with the same name, see sameSong: is it another version?
   | "album" // there's one with the same title by somebody else: is it the same?
   | "failed"; // adding it didn't work, see error
 
@@ -127,12 +156,15 @@ export type Issue =
 export interface Listing {
   id: string;
   url: string;
+  format: DownloadFormat; // for its songs
   status: "loading" | "ready" | "error";
   error: string | null;
   title: string;
   thumbnail: string | null;
   truncated: boolean;
   entries: (PlaylistEntry & { picked: boolean })[];
+  isAlbum: boolean;
+  trackTotal: number | null; // only for an album
   createPlaylist: boolean;
   playlistName: string;
 }
@@ -150,6 +182,8 @@ export interface Batch {
   playlistStart: number; // after the songs that were in it already
   owned: { trackId: number; position: number }[]; // already in the library, only for the playlist
   albumAnswers: AlbumAnswer[];
+  // when it was the link of an album, and not somebody's playlist
+  album?: { title: string; trackTotal: number | null } | null;
 }
 
 interface DownloaderState {
@@ -179,6 +213,16 @@ const [state, setState] = createStore<DownloaderState>({
   reviewingId: null,
   editingId: null,
 });
+
+const savedFormat = localStorage.getItem("download-format");
+const [format, setFormatSignal] = createSignal<DownloadFormat>(
+  (DOWNLOAD_FORMATS.find((f) => f.value === savedFormat) ?? DOWNLOAD_FORMATS[0]).value,
+);
+// for the links that are added from now on
+function setFormat(value: DownloadFormat): void {
+  setFormatSignal(value);
+  localStorage.setItem("download-format", value);
+}
 
 const isReady = () => state.dependencies?.ready ?? false;
 
@@ -296,19 +340,24 @@ function readLink(link: string): { isPlaylist: boolean; playlistUrl: string | nu
 const newJob = (url: string): DownloadJob => ({
   id: crypto.randomUUID(),
   url,
+  format: format(),
   status: "queued",
   stage: "starting",
   percent: null,
   track: null,
   error: null,
   playlistUrl: null,
+  sameSong: null,
+  downloadAnyway: false,
   batchId: null,
   position: 0,
+  trackNumber: null,
   title: null,
   artist: "",
   thumbnail: null,
   edits: null,
   issue: null,
+  onSame: "ask",
   sameTitle: [],
 });
 
@@ -319,7 +368,10 @@ function enqueue(text: string): number {
   for (const url of urls) {
     const { isPlaylist, playlistUrl } = readLink(url);
     if (isPlaylist) loadPlaylist(url);
-    else newJobs.push({ ...newJob(url), playlistUrl });
+    // not twice at once
+    else if (![...newJobs, ...state.jobs].some((j) => j.url === url && !isFinished(j))) {
+      newJobs.push({ ...newJob(url), playlistUrl });
+    }
   }
 
   if (newJobs.length > 0) {
@@ -342,12 +394,15 @@ async function loadPlaylist(url: string): Promise<void> {
   const listing: Listing = {
     id,
     url,
+    format: format(),
     status: "loading",
     error: null,
     title: "",
     thumbnail: null,
     truncated: false,
     entries: [],
+    isAlbum: false,
+    trackTotal: null,
     createPlaylist: true,
     playlistName: "",
   };
@@ -360,6 +415,8 @@ async function loadPlaylist(url: string): Promise<void> {
       thumbnail: string | null;
       entries: PlaylistEntry[];
       truncated: boolean;
+      is_album: boolean;
+      track_total: number | null;
     }>("list_playlist", { url });
     updateListing(id, {
       status: "ready",
@@ -367,6 +424,9 @@ async function loadPlaylist(url: string): Promise<void> {
       thumbnail: found.thumbnail,
       playlistName: found.title,
       truncated: found.truncated,
+      isAlbum: found.is_album,
+      trackTotal: found.track_total,
+      createPlaylist: !found.is_album, // it gets the page of the album already
       entries: found.entries.map((e) => ({ ...e, picked: e.available || isOwned(e) })),
     });
   } catch (err) {
@@ -395,6 +455,22 @@ function pickAll(listingId: string, picked: boolean): void {
   );
 }
 
+// the songs of the album that are in the library without a track number
+const songsToNumber = (listing: Listing) => listing.entries.filter((e) => e.needs_number);
+
+async function numberSongs(
+  album: string,
+  total: number | null,
+  songs: { track_id: number; track_number: number }[],
+): Promise<void> {
+  if (songs.length === 0) return;
+  try {
+    if (await invoke<number>("number_album_songs", { album, total, songs })) refreshLibrary();
+  } catch (err) {
+    console.error("Saving the track numbers failed:", err);
+  }
+}
+
 const playlistNameOf = (listing: Listing) => listing.playlistName.trim() || listing.title;
 
 async function downloadListing(listingId: string): Promise<void> {
@@ -409,8 +485,10 @@ async function downloadListing(listingId: string): Promise<void> {
     .filter(({ entry }) => !isOwned(entry) && entry.available)
     .map(({ entry, position }) => ({
       ...newJob(entry.url),
+      format: listing.format,
       batchId,
       position,
+      trackNumber: entry.track_number,
       title: entry.title,
       artist: entry.artist,
       thumbnail: entry.thumbnail,
@@ -428,13 +506,19 @@ async function downloadListing(listingId: string): Promise<void> {
       entry.track_id !== null ? [{ trackId: entry.track_id, position }] : [],
     ),
     albumAnswers: [],
+    album: listing.isAlbum ? { title: listing.title, trackTotal: listing.trackTotal } : null,
   };
+  const toNumber = songsToNumber(listing).map((e) => ({
+    track_id: e.track_id!,
+    track_number: e.track_number!,
+  }));
 
   closeListing(listingId);
   setState("batches", (all) => [batch, ...all]);
   // newest first, like all jobs: the first song of the playlist is the oldest
   setState("jobs", (jobs) => [...newJobs.reverse(), ...jobs]);
   pump();
+  serial(() => numberSongs(listing.title, listing.trackTotal, toNumber));
   // nothing to wait for
   if (newJobs.length === 0) {
     await serial(() => ensurePlaylist(batchId));
@@ -526,6 +610,7 @@ function songOf(job: DownloadJob): SongFields {
     album: track?.album ?? "",
     album_artist: track?.album_artist ?? null,
     album_artists: track?.album_artists ?? [],
+    release_year: track?.release_year ?? null,
     ...job.edits,
   };
   if (song.album_id === undefined) song.album_id = answerForAll(job, song.album, job.sameTitle);
@@ -537,13 +622,22 @@ const isEdited = (job: DownloadJob): boolean => {
   const [before, after] = [songOf({ ...job, edits: null }), songOf(job)];
   return (
     job.edits.album_id !== undefined ||
-    (["title", "artist", "album", "album_artist"] as const).some((k) => before[k] !== after[k]) ||
+    (["title", "artist", "album", "album_artist", "release_year"] as const).some(
+      (k) => before[k] !== after[k],
+    ) ||
     (!!job.edits.artists && job.edits.artists.join("\n") !== before.artists.join("\n"))
   );
 };
 
-// the song as it would be added, and the albums it could be part of if that's unclear
-async function prepare(job: DownloadJob): Promise<{ song: SongFields; sameTitle: number[] }> {
+interface Prepared {
+  song: SongFields;
+  sameSong: Track | null;
+  sameTitle: number[];
+}
+
+// the song as it would be added, the one it could be the same as, and the albums it could be
+// part of if that's unclear
+async function prepare(job: DownloadJob): Promise<Prepared> {
   const song = songOf(job);
   if (!job.edits?.artists) {
     const found = await splitCredit(song.artist, song.artists);
@@ -559,11 +653,17 @@ async function prepare(job: DownloadJob): Promise<{ song: SongFields; sameTitle:
   const sameTitle = match.status === "suggested" ? match.albums.map((a) => a.id) : [];
   song.album_id = job.edits?.album_id;
   if (song.album_id === undefined) song.album_id = answerForAll(job, song.album, sameTitle);
-  return { song, sameTitle };
+  const sameSong = await invoke<Track | null>("find_same_song", {
+    title: song.title,
+    artist: song.artist,
+  });
+  return { song, sameSong, sameTitle };
 }
 
-const issueOf = (song: SongFields, sameTitle: number[]): Issue | null => {
+const issueOf = ({ song, sameSong, sameTitle }: Prepared, onSame: OnSame): Issue | null => {
   if (!song.title.trim()) return "title";
+  if (sameSong && onSame === "ask") return "same";
+  if (sameSong && onSame === "keep_mine") return null; // its album doesn't matter
   return sameTitle.length > 0 && song.album_id === undefined ? "album" : null;
 };
 
@@ -575,10 +675,12 @@ function checkSong(id: string, delay = 0): void {
     try {
       const job = findJob(id);
       if (job?.status !== "ready") return;
-      const { song, sameTitle } = await prepare(job);
+      const prepared = await prepare(job);
       if (checks.get(id) !== timer) return; // changed again
-      if (findJob(id)?.status === "ready") {
-        updateJob(id, { issue: issueOf(song, sameTitle), sameTitle });
+      const now = findJob(id);
+      if (now?.status === "ready") {
+        const { sameSong, sameTitle } = prepared;
+        updateJob(id, { issue: issueOf(prepared, now.onSame), sameSong, sameTitle });
       }
     } catch (err) {
       console.error("Checking a download failed:", err); // comes up again when it's added
@@ -596,8 +698,20 @@ function editSong(id: string, changed: Partial<SongFields>): void {
   const job = findJob(id);
   if (job?.status !== "ready") return;
   updateJob(id, { edits: { ...job.edits, ...changed }, error: null });
+  // the answer was about another name
+  if (changed.title !== undefined || changed.artist !== undefined) updateJob(id, { onSame: "ask" });
   checkSong(id, 250);
 }
+
+// whether a song of a playlist is another version of the one in the library
+function answerSame(id: string, onSame: OnSame): void {
+  if (findJob(id)?.status !== "ready") return;
+  updateJob(id, { onSame, issue: null });
+  checkSong(id);
+}
+
+const sameSongs = (batchId: string) =>
+  jobsOf(batchId).filter((j) => j.status === "ready" && j.issue === "same");
 
 // the downloaded songs of the playlist that have the same question about their album
 function sameAlbumSongs(job: DownloadJob): DownloadJob[] {
@@ -628,8 +742,38 @@ function answerAlbum(id: string, albumId: number | null, albums: number[], forAl
   others.forEach((j) => checkSong(j.id));
 }
 
+// Why the user is needed for this song. The songs of an album are all on the same one, so only
+// one of them asks which that is
+function issueToShow(job: DownloadJob): Issue | null {
+  if (job.issue !== "album" || !findBatch(job.batchId)?.album) return job.issue;
+  const title = titleKey(songOf(job).album);
+  const asking = jobsOf(job.batchId!).filter(
+    (j) => j.issue === "album" && titleKey(songOf(j).album) === title,
+  );
+  const first = asking.find((j) => j.id === state.editingId) ?? asking[0];
+  return first.id === job.id ? "album" : null;
+}
+
+// The songs of an album go where its first one went, also when they're by somebody else
+async function rememberAlbum(job: DownloadJob, title: string, trackId: number): Promise<void> {
+  const batch = findBatch(job.batchId);
+  if (!batch?.album || job.edits?.album_id !== undefined) return;
+  const key = titleKey(title);
+  if (batch.albumAnswers.some((a) => a.title === key && a.albumId !== null)) return;
+  const { album_id: albumId } = await invoke<{ album_id: number | null }>("get_track_details", {
+    trackId,
+  });
+  if (albumId === null) return;
+  updateBatch(batch.id, {
+    albumAnswers: [
+      ...findBatch(batch.id)!.albumAnswers,
+      { title: key, albumId, albums: [albumId] },
+    ],
+  });
+}
+
 function undoEdits(id: string): void {
-  updateJob(id, { edits: null, error: null });
+  updateJob(id, { edits: null, error: null, onSame: "ask" });
   checkSong(id);
 }
 
@@ -657,19 +801,33 @@ async function addWithoutReview(id: string): Promise<void> {
 
   updateJob(id, { status: "adding", error: null });
   try {
-    const { song, sameTitle } = await prepare(job);
-    // songs that were added in the meantime can have made a new album with the same title
-    const issue = issueOf(song, sameTitle);
+    const prepared = await prepare(job);
+    const { song, sameSong, sameTitle } = prepared;
+    // songs that were added in the meantime can have the same name, or have made a new album
+    // with the same title
+    const issue = issueOf(prepared, job.onSame);
     if (issue) {
-      updateJob(id, { status: "ready", issue, sameTitle });
+      updateJob(id, { status: "ready", issue, sameSong, sameTitle });
       return;
     }
 
-    const result = await invoke<{ id: number; duplicate: boolean }>("confirm_track_import", {
+    const result = await invoke<DownloadResult>("confirm_track_import", {
       extracted: { ...job.track, ...song },
+      onSame: job.onSame,
     });
+    if (result.same) {
+      updateJob(id, { status: "ready", issue: "same", sameSong: result.same });
+      return;
+    }
     updateJob(id, { status: result.duplicate ? "duplicate" : "done" });
     refreshLibrary();
+    const album = findBatch(job.batchId)?.album;
+    if (!result.duplicate) {
+      await rememberAlbum(job, song.album, result.id).catch(console.error);
+    } else if (album && job.trackNumber !== null) {
+      const numbered = { track_id: result.id, track_number: job.trackNumber };
+      await numberSongs(album.title, album.trackTotal, [numbered]);
+    }
     // its artists are on the album now, which can answer the question for other songs
     jobsOf(job.batchId!)
       .filter((j) => j.issue === "album" && titleKey(songOf(j).album) === titleKey(song.album))
@@ -728,7 +886,7 @@ function pump(): void {
     .sort((a, b) => Number(!!a.batchId) - Number(!!b.batchId)); // a playlist can take long
 
   for (const job of queued.slice(0, Math.max(0, MAX_PARALLEL_DOWNLOADS - running))) {
-    run(job.id, job.url);
+    run(job.id, job.url, job.format);
   }
 }
 
@@ -740,16 +898,36 @@ const discardFile = (filePath: string) =>
 // the site refuses because of too many downloads, not because of this song
 const BLOCKED = /not a bot|too many requests|HTTP Error 429/i;
 
-async function run(id: string, url: string): Promise<void> {
+async function run(id: string, url: string, format: DownloadFormat): Promise<void> {
   updateJob(id, { status: "downloading", stage: "starting", percent: null, error: null });
 
+  // the picker did this for the songs of a playlist
+  const before = findJob(id);
+  if (before && !before.batchId && !before.downloadAnyway) {
+    const sameSong = await invoke<Track | null>("find_downloaded_song", { url }).catch((err) => {
+      console.error("Looking for the song in the library failed:", err);
+      return null;
+    });
+    if (sameSong || !findJob(id)) {
+      if (sameSong) updateJob(id, { status: "duplicate", sameSong });
+      pump();
+      return;
+    }
+  }
+
   try {
-    const track = await invoke<ExtractedTrack>("download_song", { jobId: id, url });
+    const track = await invoke<ExtractedTrack>("download_song", { jobId: id, url, format });
     const job = findJob(id);
     if (!job) {
       // removed just when it finished
       discardFile(track.file_path);
       return;
+    }
+    const album = findBatch(job.batchId)?.album;
+    if (album) {
+      track.track_number ??= job.trackNumber;
+      track.track_total = album.trackTotal;
+      track.album ||= album.title;
     }
     updateJob(id, { status: "ready", track, percent: 100 });
     if (job.batchId) checkSong(id); // then adds it, if "Add all" was pressed
@@ -787,6 +965,11 @@ async function cancel(id: string): Promise<void> {
   } else if (job.status === "downloading") {
     await invoke("cancel_song_download", { jobId: id });
   }
+}
+
+function downloadAnyway(id: string): void {
+  updateJob(id, { downloadAnyway: true, sameSong: null });
+  retry(id);
 }
 
 function retry(id: string): void {
@@ -844,8 +1027,9 @@ function clearFinished(): void {
 
 // not how far a download is, that changes all the time
 const SAVED = [
-  "id", "url", "status", "error", "playlistUrl", "batchId", "position", "title", "artist",
-  "thumbnail", "edits", "issue", "sameTitle",
+  "id", "url", "format", "status", "error", "playlistUrl", "batchId", "position", "title", "artist",
+  "trackNumber",
+  "thumbnail", "edits", "issue", "sameTitle", "sameSong", "onSame", "downloadAnyway",
 ] as const satisfies (keyof DownloadJob)[];
 
 const isUnfinished = (job: DownloadJob) =>
@@ -996,6 +1180,8 @@ init();
 
 export const ytdlpStore = {
   state,
+  format,
+  setFormat,
   isReady,
   missingTools,
   refreshDependencies,
@@ -1003,6 +1189,7 @@ export const ytdlpStore = {
   enqueue,
   cancel,
   retry,
+  downloadAnyway,
   dismiss,
   clearFinished,
   markImported,
@@ -1030,6 +1217,11 @@ export const ytdlpStore = {
   undoEdits,
   sameAlbumSongs,
   answerAlbum,
+  issueToShow,
+  songsToNumber,
+  isAlbum: (job: DownloadJob) => !!findBatch(job.batchId)?.album,
+  answerSame,
+  sameSongs,
   discardSong,
   setEditing,
   editingJob,

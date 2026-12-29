@@ -2,6 +2,8 @@ pub mod albums;
 pub mod artists;
 pub mod open;
 
+use std::collections::HashSet;
+
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
@@ -11,7 +13,7 @@ use crate::{
         AppState as Database, EditedTrack, ExtractedTrack, Playlist, PlaylistEnd, PlaylistPreview,
         Track, TrackDetails,
     },
-    utils::{tag_reader::read_text_tags, tag_writer::update_tags},
+    utils::{tag_reader::{read_text_tags, read_year}, tag_writer::update_tags},
 };
 
 fn db_err(e: sqlx::Error) -> String {
@@ -140,6 +142,13 @@ async fn insert_playlist_tracks(
     Ok(())
 }
 
+fn valid_year(year: Option<i64>) -> Result<Option<i64>, String> {
+    match year {
+        Some(year) if !(1000..=9999).contains(&year) => Err(format!("{year} isn't a year")),
+        year => Ok(year),
+    }
+}
+
 async fn track_fields(
     conn: &mut SqliteConnection,
     track_id: i64,
@@ -150,6 +159,12 @@ async fn track_fields(
         .await
         .map_err(db_err)?
         .ok_or("This song isn't in your library anymore")?;
+    let (release_year, upload_year) =
+        sqlx::query_as("SELECT release_year, upload_year FROM tracks WHERE id = ?")
+            .bind(track_id)
+            .fetch_one(&mut *conn)
+            .await
+            .map_err(db_err)?;
     // only when they're known: a guess would become a fact by saving it
     let album_artists = match track.album_id {
         Some(id) => albums::known_album_artists(conn, id).await?,
@@ -165,6 +180,8 @@ async fn track_fields(
         album_artists,
         track_number: track.track_number,
         disc_number: track.disc_number,
+        release_year,
+        upload_year,
         album_id: track.album_id,
         duration_ms: track.duration_ms,
         file_format: track.file_format,
@@ -184,16 +201,12 @@ impl Database {
     }
 
     pub async fn get_track_details(&self, track_id: i64) -> Result<TrackDetails, String> {
-        // dates look like 2023 or 2023-05-01, totals like 11: CAST reads the number at the
-        // start and gives 0 when there is none
+        // totals look like 11: CAST gives 0 when there is no number at the start
         sqlx::query_as(
-            "SELECT t.album_id, t.track_number,
+            "SELECT t.album_id, t.track_number, t.release_year, t.upload_year,
                 (SELECT NULLIF(CAST(value AS INTEGER), 0) FROM track_tags
                  WHERE track_id = t.id AND key IN ('TRACKTOTAL', 'TOTALTRACKS')
-                 LIMIT 1) AS track_total,
-                (SELECT NULLIF(CAST(substr(value, 1, 4) AS INTEGER), 0) FROM track_tags
-                 WHERE track_id = t.id AND key IN ('DATE', 'YEAR')
-                 ORDER BY key LIMIT 1) AS year
+                 LIMIT 1) AS track_total
              FROM tracks t WHERE t.id = ?",
         )
         .bind(track_id)
@@ -208,6 +221,8 @@ impl Database {
         if let Some(existing_id) = self.track_exists(&track.file_path).await? {
             return Ok(-existing_id); // negative value indicates dupe
         }
+
+        let release_year = valid_year(track.release_year)?;
 
         // blocking file IO, so before the transaction and off the async runtime
         let path = track.file_path.clone();
@@ -224,8 +239,9 @@ impl Database {
 
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO tracks (file_path, title, artist_credit, album_id, disc_number,
-                track_number, artwork_id, duration_ms, file_format, file_size)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                track_number, artwork_id, duration_ms, file_format, file_size,
+                release_year, upload_year)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
         )
         .bind(&track.file_path)
         .bind(&track.title)
@@ -237,6 +253,8 @@ impl Database {
         .bind(track.duration_ms)
         .bind(&track.file_format)
         .bind(track.file_size)
+        .bind(release_year)
+        .bind(track.upload_year)
         .fetch_one(&mut *tx)
         .await
         .map_err(db_err)?;
@@ -280,7 +298,7 @@ impl Database {
         Ok(track)
     }
 
-    // Changes the title, artists and album; the rest of `track` is ignored. Returns the song
+    // Changes the title, artists, album and release year; the rest of `track` is ignored. Returns the song
     // as it was and as it is now
     pub async fn update_track(
         &self,
@@ -291,6 +309,7 @@ impl Database {
         if title.is_empty() {
             return Err("The song needs a title".to_string());
         }
+        let release_year = valid_year(track.release_year)?;
 
         let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
         let before = track_fields(&mut tx, track_id).await?;
@@ -313,10 +332,11 @@ impl Database {
         }
 
         let album_id = albums::album_for_edited_track(&mut tx, track_id, &track, &names).await?;
-        sqlx::query("UPDATE tracks SET title = ?, artist_credit = ?, album_id = ? WHERE id = ?")
+        sqlx::query("UPDATE tracks SET title = ?, artist_credit = ?, album_id = ?, release_year = ? WHERE id = ?")
             .bind(title)
             .bind(credit)
             .bind(album_id)
+            .bind(release_year)
             .bind(track_id)
             .execute(&mut *tx)
             .await
@@ -335,6 +355,65 @@ impl Database {
         let after = track_fields(&mut tx, track_id).await?;
         tx.commit().await.map_err(db_err)?;
         Ok((before, after))
+    }
+
+    // the songs on an album with this title that have no track number
+    pub async fn unnumbered_songs(&self, album: &str) -> Result<HashSet<i64>, String> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT t.id FROM tracks t JOIN albums a ON a.id = t.album_id
+             WHERE a.title_key = ? AND t.track_number IS NULL",
+        )
+        .bind(name_key(album))
+        .fetch_all(&self.db)
+        .await
+        .map_err(db_err)?;
+        Ok(ids.into_iter().collect())
+    }
+
+    // Only if it has no number yet and is on an album with this title. Returns the song as it
+    // was and as it is now, or None if it stays as it is
+    pub async fn number_song(
+        &self,
+        track_id: i64,
+        album: &str,
+        number: i64,
+        total: Option<i64>,
+    ) -> Result<Option<(ExtractedTrack, ExtractedTrack)>, String> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
+        let changed = sqlx::query(
+            "UPDATE tracks SET track_number = ? WHERE id = ? AND track_number IS NULL
+             AND album_id IN (SELECT id FROM albums WHERE title_key = ?)",
+        )
+        .bind(number)
+        .bind(track_id)
+        .bind(name_key(album))
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        if changed.rows_affected() == 0 {
+            return Ok(None);
+        }
+        if let Some(total) = total {
+            sqlx::query("DELETE FROM track_tags WHERE track_id = ? AND key IN ('TRACKTOTAL', 'TOTALTRACKS')")
+                .bind(track_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+            sqlx::query(
+                "INSERT INTO track_tags (track_id, key, position, value)
+                 SELECT ?1, 'TRACKTOTAL', COALESCE(MAX(position) + 1, 0), ?2
+                 FROM track_tags WHERE track_id = ?1",
+            )
+            .bind(track_id)
+            .bind(total.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        }
+        let mut after = track_fields(&mut tx, track_id).await?;
+        tx.commit().await.map_err(db_err)?;
+        after.track_total = total;
+        Ok(Some((ExtractedTrack { track_number: None, ..after.clone() }, after)))
     }
 
     // returns true when the deleted track was the queue's current song
@@ -371,10 +450,48 @@ impl Database {
         Ok(maybe_id)
     }
 
-    // where the downloaded songs came from: yt-dlp leaves the link in the comment of the file
+    pub async fn find_same_song(&self, title: &str, artist: &str) -> Result<Option<Track>, String> {
+        let songs: Vec<Track> =
+            sqlx::query_as(&format!("{TRACK_SELECT} WHERE t.title = ? COLLATE NOCASE ORDER BY t.id"))
+                .bind(title.trim())
+                .fetch_all(&self.db)
+                .await
+                .map_err(db_err)?;
+        let artist = name_key(artist);
+        Ok(songs.into_iter().find(|song| name_key(&song.artist_name) == artist))
+    }
+
+    // Songs that were downloaded before their upload year was kept: it's what their mp3 has as
+    // its date. The release date, which newer ones have there, is never only a year without
+    // also being in release_year
+    pub async fn find_upload_years(&self) -> Result<(), String> {
+        let songs: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, file_path FROM tracks
+             WHERE release_year IS NULL AND upload_year IS NULL AND file_format = 'mp3'
+               AND id IN (SELECT track_id FROM track_tags WHERE key = 'COMMENT' AND value LIKE 'http%')",
+        )
+        .fetch_all(&self.db)
+        .await
+        .map_err(db_err)?;
+        for (id, path) in songs {
+            let year = tokio::task::spawn_blocking(move || read_year(&path)).await;
+            let Ok(Some(year)) = year else { continue };
+            // unless the user filled one in just now
+            sqlx::query("UPDATE tracks SET upload_year = ? WHERE id = ? AND release_year IS NULL")
+                .bind(year)
+                .bind(id)
+                .execute(&self.db)
+                .await
+                .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
+    // where the downloaded songs came from: yt-dlp leaves the link in the comment of the file,
+    // or in PURL for ogg
     pub async fn source_links(&self) -> Result<Vec<(i64, String)>, String> {
         sqlx::query_as(
-            "SELECT track_id, value FROM track_tags WHERE key = 'COMMENT' AND value LIKE 'http%'",
+            "SELECT track_id, value FROM track_tags WHERE key IN ('COMMENT', 'PURL') AND value LIKE 'http%'",
         )
         .fetch_all(&self.db)
         .await
@@ -755,6 +872,56 @@ pub async fn update_track(
     Ok(EditedTrack { album_id, file_error })
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct SongNumber {
+    track_id: i64,
+    track_number: i64,
+}
+
+// Fills in the track numbers of songs that were added without one, now that an album link says
+// what they are. Returns how many got one
+#[tauri::command]
+pub async fn number_album_songs(
+    state: tauri::State<'_, Database>,
+    album: String,
+    total: Option<i64>,
+    songs: Vec<SongNumber>,
+) -> Result<usize, String> {
+    let mut count = 0;
+    for song in songs {
+        let numbered = state.number_song(song.track_id, &album, song.track_number, total).await?;
+        let Some((before, after)) = numbered else { continue };
+        count += 1;
+        let path = after.file_path.clone();
+        let written = tokio::task::spawn_blocking(move || update_tags(&before, &after))
+            .await
+            .map_err(|e| e.to_string())?;
+        match written {
+            Ok(None) => {}
+            Ok(Some(file_size)) => {
+                sqlx::query("UPDATE tracks SET file_size = ? WHERE id = ?")
+                    .bind(file_size)
+                    .bind(song.track_id)
+                    .execute(&state.db)
+                    .await
+                    .map_err(db_err)?;
+            }
+            // not fatal: the library has the number either way
+            Err(e) => eprintln!("could not write the track number to {path}: {e}"),
+        }
+    }
+    Ok(count)
+}
+
+#[tauri::command]
+pub async fn find_same_song(
+    state: tauri::State<'_, Database>,
+    title: String,
+    artist: String,
+) -> Result<Option<Track>, String> {
+    state.find_same_song(&title, &artist).await
+}
+
 #[tauri::command]
 pub async fn get_track_details(
     state: tauri::State<'_, Database>,
@@ -812,6 +979,101 @@ mod tests {
         .fetch_all(&lib.db)
         .await
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn upload_years_are_replaced_or_removed() {
+        let lib = test_library().await;
+        let official = "Provided to YouTube by A Label\n\nSong · A\n\nReleased on: 1987-11-12\n\nProducer: B";
+        let mut ids = Vec::new();
+        let link = "https://www.youtube.com/watch?v=1";
+        for (title, description, comment) in [
+            ("1", official, link),
+            ("2", "My video. Released on: 1999-01-01", link),
+            ("3", "Provided to YouTube by A Label\n\nSong", link),
+            ("4", "", "bought on CD"), // not a download, so its year is right
+        ] {
+            let id = lib.add_track(song(title, "A")).await.unwrap();
+            for (key, value) in [("DATE", "2021"), ("DESCRIPTION", description), ("COMMENT", comment)] {
+                sqlx::query("INSERT INTO track_tags (track_id, key, position, value) VALUES (?, ?, 0, ?)")
+                    .bind(id).bind(key).bind(value).execute(&lib.db).await.unwrap();
+            }
+            ids.push(id);
+        }
+        for migration in [
+            include_str!("../../migrations/004_release_years.sql"),
+            include_str!("../../migrations/005_upload_years.sql"),
+        ] {
+            sqlx::raw_sql(migration).execute(&lib.db).await.unwrap();
+        }
+
+        let mut years = Vec::new();
+        for id in ids {
+            let year: Option<String> =
+                sqlx::query_scalar("SELECT value FROM track_tags WHERE track_id = ? AND key = 'DATE'")
+                    .bind(id).fetch_optional(&lib.db).await.unwrap();
+            years.push(year);
+        }
+        assert_eq!(years, [Some("1987-11-12".to_string()), None, None, Some("2021".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn finds_songs_with_the_same_name() {
+        let lib = test_library().await;
+        let id = lib.add_track(song("Song", "A feat. B")).await.unwrap();
+        let find = |title: &'static str, artist: &'static str| {
+            let lib = &lib;
+            async move { lib.find_same_song(title, artist).await.unwrap().map(|t| t.id) }
+        };
+        assert_eq!(find(" song ", "a FEAT. b").await, Some(id));
+        assert_eq!(find("Song (Live)", "A feat. B").await, None);
+        assert_eq!(find("Song", "C").await, None);
+    }
+
+    #[tokio::test]
+    async fn the_release_year_can_be_edited() {
+        let lib = test_library().await;
+        let mut s = song("1", "A");
+        s.upload_year = Some(2024);
+        let id = lib.add_track(s).await.unwrap();
+        let years = |d: TrackDetails| (d.release_year, d.upload_year);
+        assert_eq!(years(lib.get_track_details(id).await.unwrap()), (None, Some(2024)));
+
+        for year in [Some(1987), None] {
+            let mut fields = lib.get_track_fields(id).await.unwrap();
+            fields.release_year = year;
+            let (_, after) = lib.update_track(id, fields).await.unwrap();
+            assert_eq!((after.release_year, after.upload_year), (year, Some(2024)));
+            assert_eq!(years(lib.get_track_details(id).await.unwrap()), (year, Some(2024)));
+        }
+        let mut fields = lib.get_track_fields(id).await.unwrap();
+        fields.release_year = Some(87);
+        assert!(lib.update_track(id, fields).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn upload_years_are_found_in_older_downloads() {
+        use lofty::{config::WriteOptions, prelude::*, tag::*};
+        let lib = test_library().await;
+        let mut ids = Vec::new();
+        for (name, comment) in [("download", "https://youtu.be/1"), ("cd", "from a CD")] {
+            let path = crate::utils::tag_reader::tests::silent_wav(name);
+            let mut tag = Tag::new(TagType::Id3v2);
+            tag.insert_text(ItemKey::RecordingDate, "2024".to_string());
+            tag.insert_text(ItemKey::Comment, comment.to_string());
+            tag.save_to_path(&path, WriteOptions::default()).unwrap();
+            let mut s = song(name, "A");
+            s.file_path = path.to_string_lossy().into_owned();
+            ids.push(lib.add_track(s).await.unwrap());
+        }
+        lib.find_upload_years().await.unwrap();
+        let mut found = Vec::new();
+        for id in ids {
+            let fields = lib.get_track_fields(id).await.unwrap();
+            found.push((fields.release_year, fields.upload_year));
+            std::fs::remove_file(fields.file_path).unwrap();
+        }
+        assert_eq!(found, [(None, Some(2024)), (None, None)]);
     }
 
     #[tokio::test]
@@ -979,11 +1241,12 @@ mod tests {
         let mut s = song("1", "A");
         s.file_path = path.to_string_lossy().into_owned();
         s.track_number = Some(3);
+        s.release_year = Some(2023);
         let id = lib.add_track(s).await.unwrap();
         let details = lib.get_track_details(id).await.unwrap();
         assert!(details.album_id.is_some());
         assert_eq!(
-            (details.track_number, details.track_total, details.year),
+            (details.track_number, details.track_total, details.release_year),
             (Some(3), Some(11), Some(2023))
         );
         std::fs::remove_file(path).unwrap();
@@ -992,9 +1255,35 @@ mod tests {
         let mut s = song("2", "A");
         s.album = String::new();
         let id = lib.add_track(s).await.unwrap();
-        let none = TrackDetails { album_id: None, track_number: None, track_total: None, year: None };
+        let none = TrackDetails { album_id: None, track_number: None, track_total: None, release_year: None, upload_year: None };
         assert_eq!(lib.get_track_details(id).await.unwrap(), none);
         assert!(lib.get_track_details(999).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn only_songs_of_the_album_without_a_number_get_one() {
+        let lib = test_library().await;
+        let on = |title: &str, album: &str, number: Option<i64>| {
+            let mut s = song(title, "A");
+            s.album = album.into();
+            s.track_number = number;
+            s
+        };
+        let missing = lib.add_track(on("1", "Album", None)).await.unwrap();
+        let numbered = lib.add_track(on("2", "Album", Some(7))).await.unwrap();
+        let elsewhere = lib.add_track(on("3", "Other", None)).await.unwrap();
+        assert_eq!(lib.unnumbered_songs(" album ").await.unwrap(), [missing].into());
+
+        let (before, after) =
+            lib.number_song(missing, "ALBUM", 2, Some(10)).await.unwrap().unwrap();
+        assert_eq!((before.track_number, after.track_number), (None, Some(2)));
+        for id in [missing, numbered, elsewhere] {
+            assert!(lib.number_song(id, "Album", 5, Some(10)).await.unwrap().is_none());
+        }
+        let details = lib.get_track_details(missing).await.unwrap();
+        assert_eq!((details.track_number, details.track_total), (Some(2), Some(10)));
+        assert_eq!(lib.get_track_details(numbered).await.unwrap().track_number, Some(7));
+        assert_eq!(lib.get_track_details(elsewhere).await.unwrap().track_number, None);
     }
 
     #[tokio::test]

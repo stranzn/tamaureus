@@ -156,6 +156,14 @@ function AlbumLine(props: { track: QueueTrack }) {
       .catch((e) => console.error("Failed to load the song's details:", e));
   });
 
+  // never the upload year as if it were the release year, it can be decades later
+  const year = () => {
+    const { release_year: released, upload_year: uploaded } = details() ?? {};
+    if (released) return props.track.album_title ? `, ${released}` : `Released ${released}`;
+    if (uploaded) return props.track.album_title ? `, uploaded ${uploaded}` : `Uploaded ${uploaded}`;
+    return "";
+  };
+
   const position = () => {
     const { track_number: number, track_total: total } = details() ?? {};
     if (!number) return "From ";
@@ -169,7 +177,7 @@ function AlbumLine(props: { track: QueueTrack }) {
         {(loaded) => (
           <Show
             when={props.track.album_title}
-            fallback={loaded().year ? `Released ${loaded().year}` : ""}
+            fallback={year()}
           >
             {position()}
             <A
@@ -178,7 +186,7 @@ function AlbumLine(props: { track: QueueTrack }) {
             >
               {props.track.album_title}
             </A>
-            {loaded().year ? `, ${loaded().year}` : ""}
+            {year()}
           </Show>
         )}
       </Show>

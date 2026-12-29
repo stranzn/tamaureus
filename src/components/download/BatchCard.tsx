@@ -11,7 +11,8 @@ const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 const isAdded = (job: DownloadJob) => job.status === "done" || job.status === "duplicate";
 const isDownloaded = (job: DownloadJob) =>
   isAdded(job) || job.status === "ready" || job.status === "adding";
-const needsUser = (job: DownloadJob) => job.status === "error" || !!job.issue;
+const needsUser = (job: DownloadJob) =>
+  job.status === "error" || !!ytdlpStore.issueToShow(job);
 
 // The downloads of one playlist. Its songs can be edited until they're added, and leave the
 // list then, so what's left is what still has to happen. The ones that need the user come first
@@ -147,9 +148,21 @@ export default function BatchCard(props: { batch: Batch }) {
 
         <div class="px-1 py-2">
           <Show when={problems().length > 0}>
-            <h4 class="flex h-9 items-center px-3 text-xs font-semibold text-ink">
-              {problemTitle()}
-            </h4>
+            <div class="flex h-9 items-center justify-between gap-2 pl-3 pr-2">
+              <h4 class="text-xs font-semibold text-ink">{problemTitle()}</h4>
+              <Show when={ytdlpStore.sameSongs(batch().id).length > 1}>
+                <button
+                  class={quietButton}
+                  onClick={() =>
+                    ytdlpStore
+                      .sameSongs(batch().id)
+                      .forEach((j) => ytdlpStore.answerSame(j.id, "keep_mine"))
+                  }
+                >
+                  Keep mine for all {ytdlpStore.sameSongs(batch().id).length}
+                </button>
+              </Show>
+            </div>
             <ul class="mb-2">
               <For each={problems()}>{(job) => <BatchSong job={job} />}</For>
             </ul>

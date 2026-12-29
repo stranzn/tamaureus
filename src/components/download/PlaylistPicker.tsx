@@ -27,6 +27,7 @@ export default function PlaylistPicker(props: { listing: Listing }) {
   const pickable = () => entries().filter(canPick);
   const picked = () => pickable().filter((e) => e.picked);
   const toDownload = () => picked().filter((e) => !isOwned(e)).length;
+  const toNumber = () => ytdlpStore.songsToNumber(listing()).length;
   const owned = () => entries().filter(isOwned).length;
   const allPicked = () => picked().length === pickable().length;
 
@@ -70,7 +71,7 @@ export default function PlaylistPicker(props: { listing: Listing }) {
           onInput={() => setIsChanged(true)}
           role="dialog"
           aria-modal="true"
-          aria-label="Download playlist"
+          aria-label={listing().isAlbum ? "Download album" : "Download playlist"}
           class="flex w-full max-w-230 h-160 max-h-full overflow-hidden rounded-xl outline-none
             bg-canvas text-ink shadow-2xl border border-line
             transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none
@@ -128,6 +129,12 @@ export default function PlaylistPicker(props: { listing: Listing }) {
                   {songs(entries().length)}
                   <Show when={owned() > 0}>, {owned()} already in your library</Show>
                 </p>
+                <Show when={toNumber() > 0}>
+                  <p class="mt-1 text-xs text-ink-muted text-pretty">
+                    {toNumber() === 1 ? "One of those has" : `${toNumber()} of those have`} no track
+                    number yet and {toNumber() === 1 ? "gets" : "get"} it from this album
+                  </p>
+                </Show>
 
                 <div class="mt-5 border-t border-line pt-2">
                   <SettingSwitch
@@ -251,10 +258,12 @@ export default function PlaylistPicker(props: { listing: Listing }) {
                   </button>
                   <button
                     class={primaryButton}
-                    disabled={picked().length === 0 || !ytdlpStore.isReady()}
+                    disabled={(picked().length === 0 && toNumber() === 0) || !ytdlpStore.isReady()}
                     onClick={() => ytdlpStore.downloadListing(listing().id)}
                   >
-                    {toDownload() > 0 || picked().length === 0
+                    {picked().length === 0 && toNumber() > 0
+                      ? "Save track numbers"
+                      : toDownload() > 0 || picked().length === 0
                       ? `Download ${songs(toDownload())}`
                       : existing()
                         ? "Add to playlist"
