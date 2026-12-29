@@ -21,10 +21,15 @@ export default function Player() {
     <div 
       class="w-full px-4 py-3 border-t border-line bg-canvas"
     >
-      <div class="flex items-center justify-between w-full h-full max-w mx-auto">
-        
-        {/* Left: Width 30% - Aligned Start */}
-        <div class="flex justify-start w-[30%] min-w-[180px] overflow-hidden">
+      {/* The sides are equally wide, so the controls stay in the middle of the window. They keep
+          room for the volume in a small one, where the controls get narrower instead. The gap keeps
+          a long title away from the time */}
+      <div
+        class="grid items-center gap-5
+          grid-cols-[minmax(12.5rem,1fr)_minmax(0,min(42%,45rem))_minmax(12.5rem,1fr)]"
+      >
+        {/* Left */}
+        <div class="flex justify-start min-w-0 overflow-hidden">
           <SongInfo 
             cover={albumCover()} 
             title={songTitle()} 
@@ -32,8 +37,8 @@ export default function Player() {
           />
         </div>
 
-        {/* Middle: Width 40% - Aligned Center */}
-        <div class="flex justify-center w-[40%] max-w-[722px]">
+        {/* Middle */}
+        <div class="flex justify-center min-w-0">
           <Controls 
             isPlaying={isPlaying()}
             currentTime={displayTime()}
@@ -53,8 +58,8 @@ export default function Player() {
           />
         </div>
 
-        {/* Right: Width 30% - Aligned End */}
-        <div class="flex justify-end items-center w-[30%] min-w-[180px]">
+        {/* Right */}
+        <div class="flex justify-end items-center min-w-0">
           <button
             class="p-2 rounded-md hover:bg-raised transition-colors"
             classList={{

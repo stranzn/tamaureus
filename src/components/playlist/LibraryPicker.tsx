@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { MagnifyingGlass, Plus } from "../icons";
+import { textField } from "../text-field";
 import ThumbCell from "./ThumbCell";
 import { coverUrl } from "../../utils/image";
 
@@ -22,13 +23,13 @@ export default function LibraryPicker(props: Props) {
           type="text"
           placeholder="Search songs"
           aria-label="Search songs"
-          class="w-full h-10 pl-3 pr-9 text-sm rounded-lg bg-field border border-line-strong text-ink focus:outline-none focus:border-accent transition-colors"
+          class={`${textField} w-full h-10 pl-9 pr-3 text-sm`}
           value={props.searchQuery}
           onInput={(e) => props.onSearchChange(e.currentTarget.value)}
         />
         <MagnifyingGlass
           size={16}
-          class="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
+          class="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none"
         />
       </div>
 

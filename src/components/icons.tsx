@@ -33,6 +33,8 @@ import queue from "@phosphor-icons/core/assets/bold/queue-bold.svg?raw";
 import repeat from "@phosphor-icons/core/assets/bold/repeat-bold.svg?raw";
 import repeatOnce from "@phosphor-icons/core/assets/bold/repeat-once-bold.svg?raw";
 import shuffle from "@phosphor-icons/core/assets/bold/shuffle-bold.svg?raw";
+import skipBack from "@phosphor-icons/core/assets/bold/skip-back-bold.svg?raw";
+import skipForward from "@phosphor-icons/core/assets/bold/skip-forward-bold.svg?raw";
 import speakerHigh from "@phosphor-icons/core/assets/bold/speaker-high-bold.svg?raw";
 import speakerX from "@phosphor-icons/core/assets/bold/speaker-x-bold.svg?raw";
 import squaresFour from "@phosphor-icons/core/assets/bold/squares-four-bold.svg?raw";
@@ -44,8 +46,6 @@ import waveform from "@phosphor-icons/core/assets/bold/waveform-bold.svg?raw";
 import x from "@phosphor-icons/core/assets/bold/x-bold.svg?raw";
 import pauseFill from "@phosphor-icons/core/assets/fill/pause-fill.svg?raw";
 import playFill from "@phosphor-icons/core/assets/fill/play-fill.svg?raw";
-import skipBackFill from "@phosphor-icons/core/assets/fill/skip-back-fill.svg?raw";
-import skipForwardFill from "@phosphor-icons/core/assets/fill/skip-forward-fill.svg?raw";
 
 interface IconProps {
   size?: number;
@@ -100,6 +100,8 @@ export const Queue = icon(queue);
 export const Repeat = icon(repeat);
 export const RepeatOnce = icon(repeatOnce);
 export const Shuffle = icon(shuffle);
+export const SkipBack = icon(skipBack);
+export const SkipForward = icon(skipForward);
 export const SpeakerHigh = icon(speakerHigh);
 export const SpeakerX = icon(speakerX);
 export const SquaresFour = icon(squaresFour);
@@ -113,5 +115,3 @@ export const X = icon(x);
 // solid
 export const PauseFill = icon(pauseFill);
 export const PlayFill = icon(playFill);
-export const SkipBackFill = icon(skipBackFill);
-export const SkipForwardFill = icon(skipForwardFill);

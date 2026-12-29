@@ -56,12 +56,13 @@
    classes (bg-panel, text-ink-muted, border-line); never a fixed colour.
 
    Surfaces   canvas         the window: page, menu, player, queue
-              panel          things on top of it: boxes, menus, tooltips
+              panel          what floats on top of it: menus, tooltips. Parts of a page or window
+                             have no colour of their own, only a line between them
               raised         a hovered row, tab or button
               field          text inputs, and wells inside a panel
               art            behind missing cover art
-   Lines      line           separators and quiet outlines
-              line-strong    outlines of controls, and quiet outlines on hover
+   Lines      line           separators, and outlines of tabs, fields and controls
+              line-strong    those outlines on hover
    Text       ink            titles and body
               ink-muted      artists, labels, hints, idle icons
    Accent     accent         what you can do and where you are: buttons, links,
@@ -72,7 +73,8 @@
               --background-color-accent, -accent-hover and -playing: what bg-accent, bg-accent-hover
                              and bg-playing use instead. Light needs it: gold has to be dark
                              to be readable as text, but is brown when it fills a button
-   Playing    playing        the song that's playing and its progress, nothing else
+   Playing    playing        the song that's playing, its progress, and shuffle and repeat
+                             when they're on. Nothing else
               playing-soft   background of its row
               on-playing     text on playing
    Status     success, warning, danger, and on-status for text on top of them

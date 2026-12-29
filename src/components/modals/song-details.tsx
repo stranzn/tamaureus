@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import AlbumInput from "./AlbumInput";
 import ArtistInput from "./ArtistInput";
 import WrappingInput from "./WrappingInput";
+import { textField } from "../text-field";
 import { albums } from "../../store/libraryStore";
 import { cleanCredit, splitCredit } from "../../utils/artists";
 import type { Album, AlbumMatch, ArtistCredit } from "../../types/library";
@@ -408,7 +409,7 @@ function AlbumMatchInfo(props: { details: SongDetails }) {
             ref={(el) => queueMicrotask(() => el.focus())}
             onInput={(e) => details.changeAlbumArtist(e.currentTarget.value)}
             placeholder={details.credit() || "Album artist"}
-            class="flex-1 min-w-0 rounded-md bg-field border border-line-strong px-2 py-1.5 text-ink focus:border-accent focus:outline-none"
+            class={`${textField} flex-1 min-w-0 px-2 py-1.5`}
           />
         </label>
       </Show>

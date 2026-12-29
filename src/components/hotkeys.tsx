@@ -196,7 +196,7 @@ export default function Hotkeys() {
                         class="h-8 min-w-36 rounded-lg border bg-field px-3 text-sm transition-colors"
                         classList={{
                           "border-accent text-ink": recording() === id,
-                          "border-line-strong hover:border-ink-muted": recording() !== id,
+                          "border-line hover:border-line-strong": recording() !== id,
                           "text-ink": recording() !== id && !!status().labels[id],
                           "text-ink-muted": recording() !== id && !status().labels[id],
                         }}

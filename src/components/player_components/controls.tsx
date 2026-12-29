@@ -2,8 +2,8 @@ import { Component, onCleanup, onMount, Show } from 'solid-js';
 import {
   PlayFill,
   PauseFill,
-  SkipBackFill,
-  SkipForwardFill,
+  SkipBack,
+  SkipForward,
   Shuffle,
   Repeat,
   RepeatOnce,
@@ -23,14 +23,18 @@ interface ButtonsProps {
   basic?: boolean; // without shuffle and repeat, for where there's little room
 }
 
+// Around the play button. The padding is what can be clicked and lights up on hover, the negative
+// margin keeps it from making the row taller
+const sideButton = 'p-2 -my-2 rounded-md hover:bg-raised transition-colors';
+
 export const PlayButtons: Component<ButtonsProps> = (props) => (
-  <div class="flex items-center justify-center" classList={{ 'gap-6': !props.basic, 'gap-4': props.basic }}>
+  <div class="flex items-center justify-center" classList={{ 'gap-3': !props.basic, 'gap-2 -mx-2': props.basic }}>
     <Show when={!props.basic}>
       <button
         onClick={props.onToggleShuffle}
-        class="transition-colors"
+        class={sideButton}
         classList={{
-          'text-accent': !!props.shuffle,
+          'text-playing': !!props.shuffle,
           'text-ink-muted hover:text-ink': !props.shuffle,
         }}
         aria-label={props.shuffle ? 'Turn shuffle off' : 'Turn shuffle on'}
@@ -43,10 +47,10 @@ export const PlayButtons: Component<ButtonsProps> = (props) => (
 
     <button 
       onClick={props.onPrev} 
-      class="text-ink-muted hover:text-ink transition-colors"
+      class={`${sideButton} text-ink-muted hover:text-ink`}
       aria-label="Previous"
     >
-      <SkipBackFill size={20} />
+      <SkipBack size={20} />
     </button>
 
     <button
@@ -59,18 +63,18 @@ export const PlayButtons: Component<ButtonsProps> = (props) => (
 
     <button 
       onClick={props.onNext} 
-      class="text-ink-muted hover:text-ink transition-colors"
+      class={`${sideButton} text-ink-muted hover:text-ink`}
       aria-label="Next"
     >
-      <SkipForwardFill size={20} />
+      <SkipForward size={20} />
     </button>
 
     <Show when={!props.basic}>
       <button
         onClick={props.onCycleRepeat}
-        class="transition-colors"
+        class={sideButton}
         classList={{
-          'text-accent': !!props.repeat && props.repeat !== 'none',
+          'text-playing': !!props.repeat && props.repeat !== 'none',
           'text-ink-muted hover:text-ink': !props.repeat || props.repeat === 'none',
         }}
         aria-label="Change repeat mode"

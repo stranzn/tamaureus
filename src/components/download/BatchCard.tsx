@@ -108,9 +108,9 @@ export default function BatchCard(props: { batch: Batch }) {
         </li>
       }
     >
-      <li class="rounded-xl border border-line bg-panel">
+      <li class="rounded-xl border border-line">
         {/* stays in view, as the list can be long. -top-5: past the padding of the page */}
-        <div class="sticky -top-5 z-10 flex flex-wrap items-center gap-4 rounded-t-xl border-b border-line bg-panel p-4">
+        <div class="sticky -top-5 z-10 flex flex-wrap items-center gap-4 rounded-t-xl border-b border-line bg-canvas p-4">
           <SongCover src={batch().thumbnail} class="size-20 rounded-lg" iconSize={24} />
           <div class="min-w-0 flex-1">
             <h3 class="truncate text-base font-semibold text-ink" title={batch().title}>

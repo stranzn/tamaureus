@@ -1,4 +1,5 @@
 import { createEffect, onCleanup, onMount } from "solid-js";
+import { textField } from "../text-field";
 
 interface Props {
   label: string;
@@ -10,8 +11,7 @@ interface Props {
   suggestions?: { list?: string; active?: string };
 }
 
-const BOX =
-  "rounded-lg bg-field border border-line-strong px-4 py-3 text-sm text-ink focus:border-accent focus:ring-accent focus:outline-none transition-colors focus:ring-1";
+const BOX = `${textField} px-4 py-3 text-sm`;
 
 // A text field for one line of text that wraps and grows instead of hiding a long name.
 // <input> can't wrap, so this is a <textarea> without line breaks

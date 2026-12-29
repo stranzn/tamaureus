@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import { invoke } from "@tauri-apps/api/core";
 import { Check, MagnifyingGlass, Plus } from "../icons";
 import PlaylistCover from "../playlist/PlaylistCover";
+import { textField } from "../text-field";
 import { loadPlaylists, playlists } from "../../store/playlistStore";
 import { findPlaylists } from "../../store/searchStore";
 
@@ -82,8 +83,7 @@ export default function AddToPlaylist(props: { trackId: number }) {
           placeholder="Search playlists"
           autocomplete="off"
           spellcheck={false}
-          class="h-8 w-full rounded-lg border border-line-strong bg-field pl-9 pr-3 text-sm text-ink
-            transition-colors focus:border-accent focus:outline-none"
+          class={`${textField} h-8 w-full pl-9 pr-3 text-sm`}
           value={query()}
           onInput={(e) => setQuery(e.currentTarget.value)}
           onKeyDown={onKeyDown}

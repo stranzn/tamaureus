@@ -98,7 +98,7 @@ export default function Listen() {
   );
 }
 
-const pageButton = "flex size-9 items-center justify-center text-ink/80 transition-colors hover:text-ink";
+const pageButton = "flex size-9 items-center justify-center rounded-md text-ink/80 transition-colors hover:bg-ink/10 hover:text-ink";
 
 // In the top right corner, in the space the page keeps free above the song
 function PageButtons() {

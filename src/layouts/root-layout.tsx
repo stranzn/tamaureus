@@ -8,6 +8,7 @@ import QueueSidebar from "../components/QueueSidebar";
 import SearchBar from "../components/search-bar";
 import TitleBar from "../components/title-bar";
 import EditSongWindow from "../components/modals/edit-song";
+import { focusMode } from "../store/focusStore";
 import { sidePanel } from "../store/sidePanelStore";
 import { playerStore } from "../store/playerStore";
 import { hasDialog } from "../store/dialogStore";
@@ -61,25 +62,35 @@ const RootLayout: ParentComponent = (props) => {
                     </FocusBar>
                 </Show>
                 
-                {/* relative: the blurred covers of the album and playlist pages fill it */}
-                <main 
-                    class="relative flex-1 bg-canvas text-ink overflow-y-auto"
+                {/* The page and the queue, outlined where they meet the title bar and menu. In focus
+                    mode those are gone, so no outline either */}
+                <div
+                    class="flex flex-1 min-w-0 overflow-hidden"
                     classList={{
-                        "pl-6 pt-6": !isSetup(),
-                        "flex items-center justify-center": isSetup() // Center the setup content
+                        "border-t border-line": !focusMode(),
+                        "border-l rounded-tl-xl": !focusMode() && !isSetup(),
                     }}
                 >
-                    {props.children}
-                </main>
+                    {/* relative: the blurred covers of the album and playlist pages fill it */}
+                    <main 
+                        class="relative flex-1 text-ink overflow-y-auto"
+                        classList={{
+                            "pl-6 pt-6": !isSetup(),
+                            "flex items-center justify-center": isSetup() // Center the setup content
+                        }}
+                    >
+                        {props.children}
+                    </main>
 
-                {/* Queue sidebar — hidden in Setup, renders nothing when closed */}
-                <Show when={!isSetup()}>
-                    <FocusBar side="right">
-                        <Show when={sidePanel()} fallback={<QueueSidebar />}>
-                            {(panel) => panel().render()}
-                        </Show>
-                    </FocusBar>
-                </Show>
+                    {/* Queue sidebar — hidden in Setup, renders nothing when closed */}
+                    <Show when={!isSetup()}>
+                        <FocusBar side="right">
+                            <Show when={sidePanel()} fallback={<QueueSidebar />}>
+                                {(panel) => panel().render()}
+                            </Show>
+                        </FocusBar>
+                    </Show>
+                </div>
             </div>
 
             {/* 3. Hide the Player if we are in Setup */}

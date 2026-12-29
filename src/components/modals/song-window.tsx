@@ -49,7 +49,7 @@ export default function SongWindow(props: Props) {
             transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none
             starting:opacity-0 starting:translate-y-2"
         >
-          <div class="flex flex-col gap-6 bg-panel p-6 md:border-r md:border-line relative overflow-hidden">
+          <div class="flex flex-col gap-6 p-6 md:border-r md:border-line relative overflow-hidden">
             <ArtBackdrop src={props.cover} class="inset-0" />
 
             <div class="relative aspect-square w-full overflow-hidden rounded-lg bg-art shadow-cover">

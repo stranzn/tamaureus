@@ -7,9 +7,9 @@ import { onActivate } from "../utils/keyboard";
 import defaultCover from "../assets/default-cover.gif";
 import { coverUrl } from "../utils/image";
 
-const headerButton = "p-1.5 rounded-md transition-colors";
+const headerButton = "p-1.5 rounded-md hover:bg-raised transition-colors";
 const inactive = "text-ink-muted hover:text-ink";
-const active = "text-accent";
+const active = "text-playing"; // as in the player
 
 const PAGE_SIZE = 20; // songs shown at first in each list, and added by "Show more"
 

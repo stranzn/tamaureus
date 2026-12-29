@@ -29,8 +29,10 @@ export default function ArtistInput(props: Props) {
 
   return (
     <>
+      {/* looks like textField, but it's the field in it that gets the focus. has-focus and not
+          focus-within, which hovering would win from */}
       <div
-        class="flex flex-wrap items-center gap-1.5 w-full rounded-lg bg-field border border-line-strong px-2.5 py-2 text-sm text-ink focus-within:border-accent transition-colors"
+        class="flex flex-wrap items-center gap-1.5 w-full rounded-lg bg-field border border-line px-2.5 py-2 text-sm text-ink hover:border-line-strong has-focus:border-accent transition-colors"
       >
         <For each={props.artists}>
           {(artist, index) => (

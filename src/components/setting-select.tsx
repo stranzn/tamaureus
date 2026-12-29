@@ -28,8 +28,8 @@ export default function SettingSelect(props: Props) {
             pl-3 pr-9 rounded-lg text-sm
             bg-field 
             text-ink 
-            border border-line-strong hover:border-ink-muted
-            focus:ring-2 focus:ring-accent focus:outline-none
+            border border-line hover:border-line-strong
+            focus:border-accent focus:outline-none
             transition-colors
           "
         >

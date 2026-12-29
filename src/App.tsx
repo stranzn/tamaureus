@@ -68,7 +68,7 @@ const AppContent: Component = () => {
         fallback={
           <>
             <TitleBar />
-            <div class="flex flex-1 items-center justify-center">Loading…</div>
+            <div class="flex flex-1 items-center justify-center border-t border-line">Loading…</div>
           </>
         }
         when={isReady()}

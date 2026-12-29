@@ -3,6 +3,7 @@ import { CaretDown } from "../components/icons";
 import { ytdlpStore, type Listing, type ToolStatus } from "../store/ytdlpStore";
 import { setSidePanel } from "../store/sidePanelStore";
 import { musicUpload } from "../components/modals/music_upload";
+import { textField } from "../components/text-field";
 import BatchCard from "../components/download/BatchCard";
 import EditPanel from "../components/download/EditPanel";
 import JobRow from "../components/download/JobRow";
@@ -321,7 +322,7 @@ export default function DownloadPage() {
                 onInput={(e) => setInput(e.currentTarget.value)}
                 placeholder="Paste one or more links"
                 disabled={!ytdlpStore.isReady()}
-                class="flex-1 min-w-0 h-10 rounded-lg bg-field border border-line-strong px-3 text-sm text-ink focus:border-accent focus:outline-none transition-colors disabled:opacity-50"
+                class={`${textField} flex-1 min-w-0 h-10 px-3 text-sm`}
               />
               <button
                 type="submit"

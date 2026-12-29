@@ -1,6 +1,7 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { MagnifyingGlass, X } from "./icons";
+import { textField } from "./text-field";
 import ThumbCell from "./playlist/ThumbCell";
 import AlbumCover from "./album/AlbumCover";
 import PlaylistCover from "./playlist/PlaylistCover";
@@ -170,8 +171,7 @@ export default function SearchBar() {
         placeholder="Search songs, albums and playlists"
         autocomplete="off"
         spellcheck={false}
-        class="w-full h-8 pl-9 pr-16 rounded-lg bg-field border border-line-strong text-sm text-ink
-          text-ellipsis focus:outline-none focus:border-accent transition-colors"
+        class={`${textField} w-full h-8 pl-9 pr-16 text-sm text-ellipsis`}
         value={query()}
         onInput={(e) => {
           setQuery(e.currentTarget.value);

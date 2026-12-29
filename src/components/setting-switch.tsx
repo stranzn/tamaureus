@@ -28,7 +28,7 @@ export default function SettingSwitch(props: Props) {
         class="flex items-center w-10 h-5 px-0.5 shrink-0 rounded-lg border transition-colors"
         classList={{
           "bg-accent border-transparent": props.checked,
-          "bg-field border-line-strong group-hover:border-ink-muted": !props.checked,
+          "bg-field border-line group-hover:border-line-strong": !props.checked,
         }}
       >
         <span

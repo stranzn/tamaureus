@@ -1,7 +1,7 @@
 export const primaryButton =
   "shrink-0 h-10 rounded-lg px-5 text-sm font-semibold bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:opacity-40";
 export const smallButton =
-  "shrink-0 h-8 rounded-lg px-3 text-xs font-semibold text-ink border border-line-strong transition-colors hover:bg-raised disabled:opacity-40";
+  "shrink-0 h-8 rounded-lg px-3 text-xs font-semibold text-ink border border-line transition-colors hover:border-line-strong hover:bg-raised disabled:opacity-40";
 export const quietButton =
   "shrink-0 h-8 rounded-lg px-3 text-xs font-medium text-ink-muted transition-colors hover:text-ink hover:bg-raised";
 export const iconButton =

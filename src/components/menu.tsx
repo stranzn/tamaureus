@@ -16,14 +16,14 @@ const links = [
   { href: "/settings", label: "Settings", icon: GearSix },
 ];
 
-// Menu items stick out to the right like tabs: a little on hover, further when selected, and
-// end up past the menu's edge (w-29). At rest their right side sits 8px inside that edge.
+// Menu items stick out to the right like tabs: up to the menu's edge (w-29) on hover, 12px past it
+// when selected. At rest their right side sits 8px inside that edge.
 // Goes on an element inside a "group" link. Colours follow "selected" right away, "out" slides
 const tileClass = (selected: boolean, out: boolean) =>
   `rounded-r-lg border transition-[translate] duration-200 ease-out motion-reduce:transition-none
     group-focus-visible:outline-2 group-focus-visible:-outline-offset-4
     group-focus-visible:outline-accent
-    ${out ? "translate-x-7" : "translate-x-0 group-hover:translate-x-3.5"}
+    ${out ? "translate-x-5" : "translate-x-0 group-hover:translate-x-2"}
     ${
       selected
         ? "bg-accent-soft border-selected"
@@ -57,7 +57,7 @@ export default function Sidebar() {
     // z-10 keeps the slid-out tiles above the page
     <aside
       class="relative z-10 h-full w-29 shrink-0 flex flex-col
-        bg-canvas border-r border-line"
+        bg-canvas"
     >
       <nav aria-label="Main" class="shrink-0 flex flex-col gap-2 py-3">
         <For each={links}>

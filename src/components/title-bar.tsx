@@ -29,7 +29,7 @@ export default function TitleBar(props: ParentProps) {
     // z-40 keeps the search results above the page
     <div
       class="relative z-40 grid h-(--title-bar) shrink-0 grid-cols-[1fr_minmax(0,28rem)_1fr] items-center
-        border-b border-line bg-canvas select-none"
+        bg-canvas select-none"
     >
       {/* 1. Dedicated Drag Region spanning the background */}
       <div data-tauri-drag-region class="absolute inset-0" />

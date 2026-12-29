@@ -2,6 +2,7 @@ import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "soli
 import { Portal } from "solid-js/web";
 import { CircleNotch, X } from "../icons";
 import SettingSwitch from "../setting-switch";
+import { textField } from "../text-field";
 import SongCover from "./SongCover";
 import { explainError, iconButton, primaryButton, quietButton, smallButton } from "./shared";
 import { useDialog } from "../../store/dialogStore";
@@ -113,7 +114,7 @@ export default function PlaylistPicker(props: { listing: Listing }) {
             </Match>
 
             <Match when={listing().status === "ready"}>
-              <div class="w-74 max-md:w-60 shrink-0 overflow-y-auto border-r border-line bg-panel p-6">
+              <div class="w-74 max-md:w-60 shrink-0 overflow-y-auto border-r border-line p-6">
                 <SongCover
                   src={listing().thumbnail}
                   class="aspect-square w-full rounded-lg"
@@ -149,7 +150,7 @@ export default function PlaylistPicker(props: { listing: Listing }) {
                           playlistName: e.currentTarget.value,
                         })
                       }
-                      class="w-full h-10 rounded-lg bg-field border border-line-strong px-3 text-sm text-ink focus:border-accent focus:outline-none transition-colors"
+                      class={`${textField} w-full h-10 px-3 text-sm`}
                     />
                     <p class="mt-2 text-xs text-ink-muted" aria-live="polite">
                       <Show when={existing()} fallback="Makes a new playlist">

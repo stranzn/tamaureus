@@ -59,7 +59,7 @@ export default function Library() {
     `flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
       viewMode() === mode
         ? "bg-accent-soft text-accent"
-        : "text-ink-muted hover:text-ink"
+        : "text-ink-muted hover:text-ink hover:bg-raised"
     }`;
 
   return (
