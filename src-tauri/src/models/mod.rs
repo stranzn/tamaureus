@@ -84,6 +84,7 @@ pub struct ExtractedTrack {
     pub album_artist: Option<String>,
     pub album_artists: Vec<String>, // if the source lists them separately
     pub track_number: Option<i64>,
+    pub track_total: Option<i64>, // only for the file, see TrackDetails
     pub disc_number: Option<i64>,
     pub release_year: Option<i64>,
     pub upload_year: Option<i64>, // of a download, see migration 006

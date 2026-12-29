@@ -11,7 +11,8 @@ const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 const isAdded = (job: DownloadJob) => job.status === "done" || job.status === "duplicate";
 const isDownloaded = (job: DownloadJob) =>
   isAdded(job) || job.status === "ready" || job.status === "adding";
-const needsUser = (job: DownloadJob) => job.status === "error" || !!job.issue;
+const needsUser = (job: DownloadJob) =>
+  job.status === "error" || !!ytdlpStore.issueToShow(job);
 
 // The downloads of one playlist. Its songs can be edited until they're added, and leave the
 // list then, so what's left is what still has to happen. The ones that need the user come first

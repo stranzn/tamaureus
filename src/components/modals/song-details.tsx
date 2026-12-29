@@ -36,6 +36,7 @@ interface Options {
 // for one of several songs: the choice between albums with the same title can go for all of them
 interface ForAll {
   label: () => string | null; // null = there are no others
+  always?: boolean; // goes for all of them without asking
   initial: boolean;
   onChoose: (id: number | null, albums: number[], forAll: boolean) => void;
 }
@@ -186,7 +187,8 @@ export function createSongDetails(options: Options) {
     setJoinAlbumId(id);
     const match = albumMatch();
     if (options.forAll && match.status === "suggested") {
-      const all = isForAll() && options.forAll.label() !== null;
+      const { always, label } = options.forAll;
+      const all = always || (isForAll() && label() !== null);
       options.forAll.onChoose(id, match.albums.map((a) => a.id), all);
     } else options.onEdit?.({ album_id: id });
   };
@@ -272,7 +274,7 @@ export function createSongDetails(options: Options) {
     uploadYear,
     joinAlbumId,
     currentAlbumId: options.currentAlbumId,
-    forAllLabel: () => options.forAll?.label() ?? null,
+    forAllLabel: () => (options.forAll?.always ? null : options.forAll?.label()) ?? null,
     isForAll,
     toggleForAll,
     load,

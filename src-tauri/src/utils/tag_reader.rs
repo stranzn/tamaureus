@@ -133,6 +133,7 @@ pub fn extract_track_metadata(path: &str) -> Result<ExtractedTrack, String> {
         album_artist,
         album_artists,
         track_number,
+        track_total: tag.track_total().filter(|n| *n > 0).map(i64::from),
         disc_number,
         release_year: year_of(tag),
         upload_year: None,

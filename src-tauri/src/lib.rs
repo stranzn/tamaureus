@@ -165,6 +165,7 @@ pub fn run() {
             db::get_track_fields,
             db::update_track,
             db::find_same_song,
+            db::number_album_songs,
             db::add_track,
             db::remove_track,
             waveform::get_waveform,
