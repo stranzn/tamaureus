@@ -147,9 +147,21 @@ export default function BatchCard(props: { batch: Batch }) {
 
         <div class="px-1 py-2">
           <Show when={problems().length > 0}>
-            <h4 class="flex h-9 items-center px-3 text-xs font-semibold text-ink">
-              {problemTitle()}
-            </h4>
+            <div class="flex h-9 items-center justify-between gap-2 pl-3 pr-2">
+              <h4 class="text-xs font-semibold text-ink">{problemTitle()}</h4>
+              <Show when={ytdlpStore.sameSongs(batch().id).length > 1}>
+                <button
+                  class={quietButton}
+                  onClick={() =>
+                    ytdlpStore
+                      .sameSongs(batch().id)
+                      .forEach((j) => ytdlpStore.answerSame(j.id, "keep_mine"))
+                  }
+                >
+                  Keep mine for all {ytdlpStore.sameSongs(batch().id).length}
+                </button>
+              </Show>
+            </div>
             <ul class="mb-2">
               <For each={problems()}>{(job) => <BatchSong job={job} />}</For>
             </ul>

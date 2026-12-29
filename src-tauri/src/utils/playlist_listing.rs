@@ -3,11 +3,12 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 use tauri::AppHandle;
 
-use crate::models::AppState;
+use crate::models::{AppState, Track};
 use crate::utils::download_track::{
     derive_track_info, summarize_error, validate_url, YtdlpMetadata,
 };
@@ -244,18 +245,59 @@ pub async fn list_playlist(
         return Err(summarize_error(&lines));
     }
 
-    let library: HashMap<String, i64> = state
-        .source_links()
-        .await?
-        .into_iter()
-        .map(|(id, link)| (link_key(&link), id))
-        .collect();
-    read_listing(&String::from_utf8_lossy(&output.stdout), &library)
+    read_listing(&String::from_utf8_lossy(&output.stdout), &downloaded_songs(&state).await?)
+}
+
+// their link_key and id
+async fn downloaded_songs(library: &AppState) -> Result<HashMap<String, i64>, String> {
+    let links = library.source_links().await?;
+    Ok(links.into_iter().map(|(id, link)| (link_key(&link), id)).collect())
+}
+
+async fn song_from_link(library: &AppState, url: &str) -> Result<Option<Track>, String> {
+    let Some(id) = downloaded_songs(library).await?.remove(&link_key(url)) else {
+        return Ok(None);
+    };
+    let songs = library.get_tracks_with_names().await?;
+    // not when its file is gone, downloading it again brings it back
+    Ok(songs.into_iter().find(|song| song.id == id && Path::new(&song.file_path).exists()))
+}
+
+// the song in the library that was downloaded from this link
+#[tauri::command]
+pub async fn find_downloaded_song(
+    state: tauri::State<'_, AppState>,
+    url: String,
+) -> Result<Option<Track>, String> {
+    song_from_link(&state, &url).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_downloaded_song_is_found_by_its_link() {
+        use lofty::{config::WriteOptions, prelude::*, tag::*};
+        let library = crate::db::test_library().await;
+        let path = crate::utils::tag_reader::tests::silent_wav("from-link");
+        let mut tag = Tag::new(TagType::Id3v2);
+        tag.insert_text(ItemKey::Comment, "https://www.youtube.com/watch?v=abc".to_string());
+        tag.save_to_path(&path, WriteOptions::default()).unwrap();
+        let song = crate::models::ExtractedTrack {
+            file_path: path.to_string_lossy().into_owned(),
+            title: "Song".into(),
+            file_format: "wav".into(),
+            ..Default::default()
+        };
+        let id = library.add_track(song).await.unwrap();
+
+        let find = |url: &'static str| song_from_link(&library, url);
+        assert_eq!(find("https://youtu.be/abc?si=x").await.unwrap().map(|s| s.id), Some(id));
+        assert!(find("https://youtu.be/other").await.unwrap().is_none());
+        std::fs::remove_file(path).unwrap();
+        assert!(find("https://youtu.be/abc").await.unwrap().is_none());
+    }
 
     #[test]
     fn links_to_the_same_song_match() {

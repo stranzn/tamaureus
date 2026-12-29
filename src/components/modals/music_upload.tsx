@@ -1,6 +1,9 @@
-import { createEffect, createSignal, Show, type Component } from "solid-js";
+import { createEffect, createSignal, on, Show, type Component } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { loadSongs } from "../../store/libraryStore";
+import type { DownloadResult, OnSame } from "../../store/ytdlpStore";
+import type { Track } from "../../types/library";
+import { formatDuration } from "../../utils/format";
 import { imageUrl } from "../../utils/image";
 import { createSongDetails, SongFieldsForm } from "./song-details";
 import SongWindow, { cancelButton, saveButton } from "./song-window";
@@ -43,6 +46,8 @@ export function musicUpload() {
   const Modal: Component<ModalProps> = (props) => {
     const [saving, setSaving] = createSignal(false);
     const [saveError, setSaveError] = createSignal<string | null>(null);
+    // a song in the library with the same name: is this another version of it?
+    const [same, setSame] = createSignal<Track | null>(null);
     const isDownload = () => props.source === "download";
     const cover = () =>
       props.thumbnailBase64 ? imageUrl(props.thumbnailBase64, props.thumbnailMime) : null;
@@ -62,7 +67,10 @@ export function musicUpload() {
         upload_year: props.uploadYear,
       });
       setSaveError(null);
+      setSame(null);
     });
+    // the question was about another name
+    createEffect(on([details.title, details.credit], () => setSame(null), { defer: true }));
 
     const songFields = () => ({
       ...details.values(),
@@ -71,7 +79,7 @@ export function musicUpload() {
       upload_year: props.uploadYear ?? null,
     });
 
-    const saveTrack = async () => {
+    const saveTrack = async (onSame: OnSame = "ask") => {
       if (saving()) return;
       if (!details.values().title.trim()) {
         setSaveError("The song needs a title");
@@ -95,10 +103,12 @@ export function musicUpload() {
             thumbnail_mime: props.thumbnailMime || null,
           };
 
-          const result = await invoke<{ id: number; duplicate: boolean }>(
-            "confirm_track_import",
-            { extracted: payload },
-          );
+          const result = await invoke<DownloadResult>("confirm_track_import", {
+            extracted: payload,
+            onSame,
+          });
+          setSame(result.same);
+          if (result.same) return;
 
           loadSongs();
           props.onConfirmed?.(result);
@@ -207,19 +217,50 @@ export function musicUpload() {
           fileFormat={props.fileFormat}
           onDismiss={handleDismiss}
           message={
-            <Show when={saveError()}>
-              <p class="mt-6 text-sm text-danger break-words">{saveError()}</p>
-            </Show>
+            <>
+              <Show when={saveError()}>
+                <p class="mt-6 text-sm text-danger break-words">{saveError()}</p>
+              </Show>
+              <Show when={same()}>
+                {(song) => (
+                  <p role="status" class="mt-6 text-sm text-pretty text-warning wrap-anywhere">
+                    You already have "{song().title}" by {song().artist_name || "an unknown artist"}.
+                    Yours is {formatDuration(song().duration_ms)} long, this one is{" "}
+                    {formatDuration(props.durationMs)}.
+                  </p>
+                )}
+              </Show>
+            </>
           }
           buttons={
-            <>
+            <Show
+              when={!same()}
+              fallback={
+                <>
+                  <button
+                    onClick={() => saveTrack("keep_mine")}
+                    disabled={saving()}
+                    class={cancelButton}
+                  >
+                    Keep mine
+                  </button>
+                  <button
+                    onClick={() => saveTrack("add_both")}
+                    disabled={saving()}
+                    class={saveButton}
+                  >
+                    Add both
+                  </button>
+                </>
+              }
+            >
               <button onClick={handleCancel} disabled={saving()} class={cancelButton}>
                 {isDownload() ? "Discard" : "Cancel"}
               </button>
-              <button onClick={saveTrack} disabled={saving()} class={saveButton}>
+              <button onClick={() => saveTrack()} disabled={saving()} class={saveButton}>
                 {saving() ? "Adding…" : "Add to library"}
               </button>
-            </>
+            </Show>
           }
         >
           <SongFieldsForm details={details} />

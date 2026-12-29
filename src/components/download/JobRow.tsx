@@ -93,11 +93,17 @@ export default function JobRow(props: { job: DownloadJob; onReview: (id: string)
           onClick={() => canReview() && props.onReview(job().id)}
         >
           <p class="text-sm font-medium text-ink truncate">
-            {job().track?.title || job().url}
+            {job().track?.title || job().sameSong?.title || job().url}
           </p>
           <Show when={job().track}>
             {(track) => (
               <p class="text-xs text-ink-muted truncate">{track().artist || "Unknown Artist"}</p>
+            )}
+          </Show>
+          {/* it wasn't downloaded, as this is the song in the library */}
+          <Show when={!job().track && job().sameSong}>
+            {(song) => (
+              <p class="text-xs text-ink-muted truncate">{song().artist_name || "Unknown Artist"}</p>
             )}
           </Show>
           <Show when={job().status === "error"}>
@@ -126,6 +132,15 @@ export default function JobRow(props: { job: DownloadJob; onReview: (id: string)
           <Show when={canReview()}>
             <button class={smallButton} onClick={() => props.onReview(job().id)}>
               Review
+            </button>
+          </Show>
+          <Show when={job().status === "duplicate" && !job().track}>
+            <button
+              class={smallButton}
+              disabled={!ytdlpStore.isReady()}
+              onClick={() => ytdlpStore.downloadAnyway(job().id)}
+            >
+              Download anyway
             </button>
           </Show>
           <Show when={job().status === "error" || job().status === "cancelled"}>
