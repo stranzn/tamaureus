@@ -1,7 +1,7 @@
 // Manages the external programs the downloader depends on:
 //
 //   yt-dlp  - does the actual extraction/downloading (required)
-//   ffmpeg  - yt-dlp needs it to convert audio to mp3 and embed cover art (required)
+//   ffmpeg  - yt-dlp needs it to convert audio and embed cover art (required)
 //   js      - a JavaScript runtime yt-dlp uses to solve YouTube's player challenges
 //             (recommended; without one YouTube may hide formats or fail outright)
 //

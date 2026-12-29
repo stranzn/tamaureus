@@ -13,7 +13,8 @@ export interface TrackDetails {
   album_id: number | null;
   track_number: number | null;
   track_total: number | null;
-  year: number | null;
+  release_year: number | null;
+  upload_year: number | null; // of a download
 }
 
 export interface Album {

@@ -1,4 +1,4 @@
-import { createEffect, createRoot } from "solid-js";
+import { createEffect, createRoot, createSignal } from "solid-js";
 import { createStore, produce } from "solid-js/store";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -59,6 +59,8 @@ export interface ExtractedTrack {
   album_artists: string[];
   track_number: number | null;
   disc_number: number | null;
+  release_year: number | null;
+  upload_year: number | null;
   duration_ms: number;
   file_format: string;
   file_size: number;
@@ -90,9 +92,18 @@ export type JobStatus =
   | "cancelled"
   | "error";
 
+// same as AudioFormat in download_track.rs. The first one is the default
+export const DOWNLOAD_FORMATS = [
+  { value: "m4a", label: "M4A" },
+  { value: "mp3", label: "MP3" },
+  { value: "ogg", label: "OGG" },
+] as const;
+export type DownloadFormat = (typeof DOWNLOAD_FORMATS)[number]["value"];
+
 export interface DownloadJob {
   id: string;
   url: string;
+  format: DownloadFormat;
   status: JobStatus;
   stage: SongProgress["stage"];
   percent: number | null;
@@ -127,6 +138,7 @@ export type Issue =
 export interface Listing {
   id: string;
   url: string;
+  format: DownloadFormat; // for its songs
   status: "loading" | "ready" | "error";
   error: string | null;
   title: string;
@@ -179,6 +191,16 @@ const [state, setState] = createStore<DownloaderState>({
   reviewingId: null,
   editingId: null,
 });
+
+const savedFormat = localStorage.getItem("download-format");
+const [format, setFormatSignal] = createSignal<DownloadFormat>(
+  (DOWNLOAD_FORMATS.find((f) => f.value === savedFormat) ?? DOWNLOAD_FORMATS[0]).value,
+);
+// for the links that are added from now on
+function setFormat(value: DownloadFormat): void {
+  setFormatSignal(value);
+  localStorage.setItem("download-format", value);
+}
 
 const isReady = () => state.dependencies?.ready ?? false;
 
@@ -296,6 +318,7 @@ function readLink(link: string): { isPlaylist: boolean; playlistUrl: string | nu
 const newJob = (url: string): DownloadJob => ({
   id: crypto.randomUUID(),
   url,
+  format: format(),
   status: "queued",
   stage: "starting",
   percent: null,
@@ -342,6 +365,7 @@ async function loadPlaylist(url: string): Promise<void> {
   const listing: Listing = {
     id,
     url,
+    format: format(),
     status: "loading",
     error: null,
     title: "",
@@ -409,6 +433,7 @@ async function downloadListing(listingId: string): Promise<void> {
     .filter(({ entry }) => !isOwned(entry) && entry.available)
     .map(({ entry, position }) => ({
       ...newJob(entry.url),
+      format: listing.format,
       batchId,
       position,
       title: entry.title,
@@ -526,6 +551,7 @@ function songOf(job: DownloadJob): SongFields {
     album: track?.album ?? "",
     album_artist: track?.album_artist ?? null,
     album_artists: track?.album_artists ?? [],
+    release_year: track?.release_year ?? null,
     ...job.edits,
   };
   if (song.album_id === undefined) song.album_id = answerForAll(job, song.album, job.sameTitle);
@@ -537,7 +563,9 @@ const isEdited = (job: DownloadJob): boolean => {
   const [before, after] = [songOf({ ...job, edits: null }), songOf(job)];
   return (
     job.edits.album_id !== undefined ||
-    (["title", "artist", "album", "album_artist"] as const).some((k) => before[k] !== after[k]) ||
+    (["title", "artist", "album", "album_artist", "release_year"] as const).some(
+      (k) => before[k] !== after[k],
+    ) ||
     (!!job.edits.artists && job.edits.artists.join("\n") !== before.artists.join("\n"))
   );
 };
@@ -728,7 +756,7 @@ function pump(): void {
     .sort((a, b) => Number(!!a.batchId) - Number(!!b.batchId)); // a playlist can take long
 
   for (const job of queued.slice(0, Math.max(0, MAX_PARALLEL_DOWNLOADS - running))) {
-    run(job.id, job.url);
+    run(job.id, job.url, job.format);
   }
 }
 
@@ -740,11 +768,11 @@ const discardFile = (filePath: string) =>
 // the site refuses because of too many downloads, not because of this song
 const BLOCKED = /not a bot|too many requests|HTTP Error 429/i;
 
-async function run(id: string, url: string): Promise<void> {
+async function run(id: string, url: string, format: DownloadFormat): Promise<void> {
   updateJob(id, { status: "downloading", stage: "starting", percent: null, error: null });
 
   try {
-    const track = await invoke<ExtractedTrack>("download_song", { jobId: id, url });
+    const track = await invoke<ExtractedTrack>("download_song", { jobId: id, url, format });
     const job = findJob(id);
     if (!job) {
       // removed just when it finished
@@ -844,7 +872,7 @@ function clearFinished(): void {
 
 // not how far a download is, that changes all the time
 const SAVED = [
-  "id", "url", "status", "error", "playlistUrl", "batchId", "position", "title", "artist",
+  "id", "url", "format", "status", "error", "playlistUrl", "batchId", "position", "title", "artist",
   "thumbnail", "edits", "issue", "sameTitle",
 ] as const satisfies (keyof DownloadJob)[];
 
@@ -996,6 +1024,8 @@ init();
 
 export const ytdlpStore = {
   state,
+  format,
+  setFormat,
   isReady,
   missingTools,
   refreshDependencies,

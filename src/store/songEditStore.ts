@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { SongFields } from "../components/modals/song-details";
 
 interface LibrarySong extends SongFields {
+  upload_year: number | null;
   file_size: number;
   duration_ms: number;
   file_format: string;
@@ -27,7 +28,7 @@ export interface Editing {
 // server swaps that one, the menus would keep opening the window that's gone
 export const [editing, setEditing] = createSignal<Editing | null>(null);
 
-// opens the window to change the title, artists and album of a song of the library
+// opens the window to change the title, artists, album and release year of a song of the library
 export async function editSong(id: number, onSaved?: Editing["onSaved"]) {
   try {
     const song = await invoke<LibrarySong>("get_track_fields", { trackId: id });

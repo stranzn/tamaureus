@@ -28,6 +28,23 @@ fn read_artists(tag: &Tag, key: &ItemKey) -> (String, Vec<String>) {
     (credit, credited)
 }
 
+// dates look like 2023 or 2023-05-01
+pub(crate) fn year_in(date: &str) -> Option<i64> {
+    let year = date.trim().get(..4)?.parse().ok()?;
+    (1000..=9999).contains(&year).then_some(year)
+}
+
+pub(crate) fn year_of(tag: &Tag) -> Option<i64> {
+    [ItemKey::RecordingDate, ItemKey::Year]
+        .iter()
+        .find_map(|key| year_in(tag.get_string(key)?))
+}
+
+pub fn read_year(path: &str) -> Option<i64> {
+    let file = Probe::open(path).and_then(|p| p.read()).ok()?;
+    year_of(file.primary_tag().or_else(|| file.first_tag())?)
+}
+
 // Every text tag of a file as (Vorbis comment name, value); empty if it can't be read
 pub fn read_text_tags(path: &str) -> Vec<(String, String)> {
     let Ok(file) = Probe::open(path).and_then(|p| p.read()) else {
@@ -117,6 +134,8 @@ pub fn extract_track_metadata(path: &str) -> Result<ExtractedTrack, String> {
         album_artists,
         track_number,
         disc_number,
+        release_year: year_of(tag),
+        upload_year: None,
         album_id: None,
         duration_ms,
         file_format: path.extension().and_then(|e| e.to_str()).map(|s| s.to_lowercase()).unwrap_or_else(|| "unknown".to_string()),
