@@ -143,7 +143,7 @@ impl NowPlaying {
 }
 
 // what the user did there, for the frontend
-fn send(app: &AppHandle, action: &str, value: f64) {
+pub(crate) fn send(app: &AppHandle, action: &str, value: f64) {
     let _ = app.emit("media_control", (action, value));
 }
 

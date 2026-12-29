@@ -27,6 +27,8 @@ const savedPosition = (path: string): number => {
 };
 const SAVE_EVERY = 5; // seconds
 
+const VOLUME_STEP = 5; // for a hotkey, of 100
+
 const NO_OUTPUT = "No audio output"; // same as in engine.rs
 
 function tellNoOutput() {
@@ -125,7 +127,8 @@ function createPlayerStore() {
     onCleanup(() => unlisten());
   };
 
-  // media keys, and the buttons in the system's "now playing". See media_controls
+  // Media keys, hotkeys, and the buttons in the system's "now playing". See media_controls and
+  // hotkeys
   const setupMediaControls = async () => {
     const unlisten = await listen<[string, number]>("media_control", async ({ payload }) => {
       const [action, value] = payload;
@@ -138,6 +141,11 @@ function createPlayerStore() {
       else if (action === "previous") skip("prev");
       else if (action === "seek") seek(limit(value));
       else if (action === "seek_by") seek(limit(currentTime() + value));
+      // only hotkeys. Turning it down doesn't unmute it
+      else if (action === "volume_up") setVolumeLevel([Math.min(100, volume()[0] + VOLUME_STEP)]);
+      else if (action === "volume_down") {
+        if (!isMuted()) setVolumeLevel([Math.max(0, volume()[0] - VOLUME_STEP)]);
+      }
       // only on Linux
       else if (action === "volume") setVolumeLevel([value]);
       else if (action === "shuffle" || action === "repeat") {

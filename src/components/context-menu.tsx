@@ -31,10 +31,35 @@ export default function ContextMenu(props: ContextMenuProps) {
     if (!props.show || !menu) return;
     const fit = (at: number, size: number, available: number) =>
       Math.max(MARGIN, Math.min(at, available - size - MARGIN));
-    setPosition({
-      x: fit(props.x, menu.offsetWidth, window.innerWidth),
-      y: fit(props.y, menu.offsetHeight, window.innerHeight),
-    });
+    const { x, y } = props;
+    const start = {
+      x: fit(x, menu.offsetWidth, window.innerWidth),
+      y: fit(y, menu.offsetHeight, window.innerHeight),
+    };
+    setPosition(start);
+
+    // It stays next to what was clicked when that's scrolled, until that's out of view. These
+    // are the lists it's in, and how far they were scrolled
+    const lists = new Map<Element, { left: number; top: number }>();
+    let el = document.elementsFromPoint(x, y).find((e) => !menu!.contains(e)) ?? null;
+    for (; el; el = el.parentElement) lists.set(el, { left: el.scrollLeft, top: el.scrollTop });
+
+    const onScroll = (e: Event) => {
+      const list = e.target as Element;
+      const before = lists.get(list);
+      if (!before) return; // another one
+      const moved = { x: before.left - list.scrollLeft, y: before.top - list.scrollTop };
+      const view = list.getBoundingClientRect();
+      const isVisible =
+        x + moved.x >= view.left &&
+        x + moved.x <= view.right &&
+        y + moved.y >= view.top &&
+        y + moved.y <= view.bottom;
+      if (isVisible) setPosition({ x: start.x + moved.x, y: start.y + moved.y });
+      else props.onClose();
+    };
+    document.addEventListener("scroll", onScroll, true);
+    onCleanup(() => document.removeEventListener("scroll", onScroll, true));
   });
 
   // clicking or right-clicking anywhere else closes it, so only one menu is ever open.
@@ -53,6 +78,23 @@ export default function ContextMenu(props: ContextMenuProps) {
       document.removeEventListener("pointerdown", closeOutside, true);
       document.removeEventListener("click", closeOutside, true);
       document.removeEventListener("contextmenu", closeOutside, true);
+    });
+  });
+
+  createEffect(() => {
+    if (!props.show) return;
+    const close = () => props.onClose();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation(); // only closes the menu, and not what's behind it
+      close();
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", close); // it could be outside of the window then
+    onCleanup(() => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("resize", close);
     });
   });
 

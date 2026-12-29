@@ -1,5 +1,6 @@
 mod covers;
 mod db;
+mod hotkeys;
 mod media_controls;
 mod models;
 mod playback_queue;
@@ -99,6 +100,7 @@ pub fn run() {
     builder
         .manage(window::Closing::default())
         .manage(media_controls::NowPlaying::default())
+        .manage(hotkeys::Hotkeys::default())
         .setup(|app| {
             let path = app.path().app_local_data_dir()?.join("tamaureus.db");
             let (state, set_aside) = match tauri::async_runtime::block_on(open_library(&path)) {
@@ -122,6 +124,7 @@ pub fn run() {
             app.manage(state);
 
             media_controls::attach(app.handle());
+            hotkeys::start(app.handle());
             #[cfg(target_os = "macos")]
             window::ask_before_quitting(app.handle());
 
@@ -197,6 +200,10 @@ pub fn run() {
             window::set_unfinished_downloads,
             media_controls::set_now_playing,
             media_controls::set_media_options,
+            hotkeys::get_hotkeys,
+            hotkeys::set_hotkey,
+            hotkeys::pause_hotkeys,
+            hotkeys::choose_desktop_hotkeys,
             // player functions
             player::play_track,
             player::load_track,

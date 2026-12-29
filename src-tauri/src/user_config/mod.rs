@@ -1,23 +1,22 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager}; // Required for .path() extension trait
 
-#[derive(Serialize, Deserialize, Clone)]
+use crate::hotkeys;
+
+#[derive(Serialize, Deserialize, Clone, Default)]
 pub(crate) struct Settings {
     #[serde(default)]
     pub music_dir: String,
     #[serde(default)]
     pub delete_files_on_remove: bool,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            music_dir: String::new(),
-            delete_files_on_remove: false,
-        }
-    }
+    #[serde(default)]
+    pub hotkeys: hotkeys::Wanted,
+    // on Wayland, where the desktop has the keys: whether the user set them up
+    #[serde(default)]
+    pub desktop_hotkeys: bool,
 }
 
 // resolves the settings.txt path in app_config_dir, creating the dir if needed
@@ -47,7 +46,7 @@ pub(crate) fn read_settings(app: &AppHandle) -> Settings {
             Ok(settings) => settings,
             Err(_) => Settings {
                 music_dir: contents.trim().to_string(),
-                delete_files_on_remove: false,
+                ..Default::default()
             },
         },
         Err(_) => Settings::default(),
@@ -60,11 +59,21 @@ fn write_settings(app: &AppHandle, settings: &Settings) -> Result<(), String> {
     fs::write(path, json).map_err(|e| e.to_string())
 }
 
+// one at a time, or a change made in the meantime would be lost
+pub(crate) fn update_settings(
+    app: &AppHandle,
+    change: impl FnOnce(&mut Settings),
+) -> Result<(), String> {
+    static UPDATING: Mutex<()> = Mutex::new(());
+    let _updating = UPDATING.lock().unwrap();
+    let mut settings = read_settings(app);
+    change(&mut settings);
+    write_settings(app, &settings)
+}
+
 #[tauri::command]
 pub fn save_music_dir(app: AppHandle, path: String) -> Result<(), String> {
-    let mut settings = read_settings(&app);
-    settings.music_dir = path;
-    write_settings(&app, &settings)
+    update_settings(&app, |settings| settings.music_dir = path)
 }
 
 #[tauri::command]
@@ -79,9 +88,7 @@ pub fn load_music_dir(app: AppHandle) -> Option<String> {
 
 #[tauri::command]
 pub fn save_delete_files_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
-    let mut settings = read_settings(&app);
-    settings.delete_files_on_remove = enabled;
-    write_settings(&app, &settings)
+    update_settings(&app, |settings| settings.delete_files_on_remove = enabled)
 }
 
 #[tauri::command]
