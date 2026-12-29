@@ -15,12 +15,13 @@ export default function BatchSong(props: { job: DownloadJob }) {
   const isOpen = () => ytdlpStore.state.editingId === job().id;
   const canEdit = () => job().status === "ready";
   const isPending = () => job().status === "queued" || job().status === "downloading";
-  const failed = () => job().status === "error" || job().issue === "failed";
+  const issue = () => ytdlpStore.issueToShow(job());
+  const failed = () => job().status === "error" || issue() === "failed";
 
   const problem = () => {
     if (job().status === "error") return explainError(job().error ?? "");
     if (job().status !== "ready") return null;
-    switch (job().issue) {
+    switch (issue()) {
       case "album":
         return `Check the album, you already have another ${song().album}`;
       case "same":
@@ -95,7 +96,7 @@ export default function BatchSong(props: { job: DownloadJob }) {
             </span>
           </Show>
         </span>
-        <Show when={canEdit() && !job().issue}>
+        <Show when={canEdit() && !issue()}>
           <span class="flex shrink-0 items-center gap-3 pr-1 text-xs text-ink-muted">
             <Show
               when={job().sameSong && job().onSame === "keep_mine"}
@@ -137,7 +138,7 @@ export default function BatchSong(props: { job: DownloadJob }) {
             Try again
           </button>
         </Show>
-        <Show when={canEdit() && job().issue === "same"}>
+        <Show when={canEdit() && issue() === "same"}>
           <button class={smallButton} onClick={() => ytdlpStore.answerSame(job().id, "keep_mine")}>
             Keep mine
           </button>
@@ -145,7 +146,7 @@ export default function BatchSong(props: { job: DownloadJob }) {
             Add both
           </button>
         </Show>
-        <Show when={canEdit() && job().issue && job().issue !== "same" && !failed()}>
+        <Show when={canEdit() && issue() && issue() !== "same" && !failed()}>
           <button class={smallButton} onClick={() => ytdlpStore.setEditing(job().id)}>
             Edit
           </button>

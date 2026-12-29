@@ -37,6 +37,14 @@ fn year_fields(track: &ExtractedTrack) -> Fields {
     vec![(ItemKey::RecordingDate, year.into_iter().collect()), (ItemKey::Year, Vec::new())]
 }
 
+// what isn't known stays as it is in the file
+fn number_fields(track: &ExtractedTrack) -> Fields {
+    [(ItemKey::TrackNumber, track.track_number), (ItemKey::TrackTotal, track.track_total)]
+        .into_iter()
+        .filter_map(|(key, number)| Some((key, vec![number?.to_string()])))
+        .collect()
+}
+
 // ID3v2 keeps several values (artists, genres...) in one frame, separated by NUL. lofty only
 // writes the last one for some tags, and mixes up the order for others
 fn join_values(tag: &mut Tag) {
@@ -95,7 +103,8 @@ fn write_fields(path: &Path, fields: Fields) -> Result<(), String> {
 
 // for a new song: all of the details the user confirmed
 pub fn write_tags(path: &Path, track: &ExtractedTrack) -> Result<(), String> {
-    let mut fields = [title_fields(track), artist_fields(track), album_fields(track)].concat();
+    let mut fields =
+        [title_fields(track), artist_fields(track), album_fields(track), number_fields(track)].concat();
     // the file can have the whole date, which only has to go when the year is another one
     if read_year(&path.to_string_lossy()) != track.release_year {
         fields.extend(year_fields(track));
@@ -118,6 +127,9 @@ pub fn update_tags(before: &ExtractedTrack, after: &ExtractedTrack) -> Result<Op
     }
     if before.release_year != after.release_year {
         fields.extend(year_fields(after));
+    }
+    if before.track_number != after.track_number {
+        fields.extend(number_fields(after));
     }
     if fields.is_empty() {
         return Ok(None);
@@ -194,6 +206,39 @@ mod tests {
         let file = Probe::open(&path).unwrap().read().unwrap();
         let genres: Vec<_> = file.primary_tag().unwrap().get_strings(&ItemKey::Genre).collect();
         assert_eq!(genres, ["Jazz", "Funk"]);
+        fs::remove_file(path).unwrap();
+    }
+
+    // needs real songs: TAMA_TEST_AUDIO=/folder cargo test --lib track_numbers -- --ignored
+    #[test]
+    #[ignore]
+    fn track_numbers_are_written_to_every_kind_of_file() {
+        let folder = std::env::var("TAMA_TEST_AUDIO").expect("set TAMA_TEST_AUDIO");
+        for ext in ["m4a", "mp3", "ogg"] {
+            let path = std::env::temp_dir().join(format!("tama-number-{}.{ext}", std::process::id()));
+            fs::copy(Path::new(&folder).join(format!("{ext}.{ext}")), &path).unwrap();
+            let before = details(&path);
+            let after =
+                ExtractedTrack { track_number: Some(3), track_total: Some(10), ..before.clone() };
+            update_tags(&before, &after).unwrap().unwrap();
+            let read = extract_track_metadata(&before.file_path).unwrap();
+            assert_eq!((read.track_number, read.track_total), (Some(3), Some(10)), "{ext}");
+            // the Listen page gets the total from these
+            let tags = crate::utils::tag_reader::read_text_tags(&before.file_path);
+            assert!(tags.contains(&("TRACKTOTAL".into(), "10".into())), "{ext}: {tags:?}");
+            fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn unknown_track_numbers_stay_in_the_file() {
+        let path = silent_wav("numbers");
+        let numbered =
+            ExtractedTrack { track_number: Some(3), track_total: Some(10), ..details(&path) };
+        write_tags(&path, &numbered).unwrap();
+        write_tags(&path, &details(&path)).unwrap();
+        let read = extract_track_metadata(&numbered.file_path).unwrap();
+        assert_eq!((read.track_number, read.track_total), (Some(3), Some(10)));
         fs::remove_file(path).unwrap();
     }
 

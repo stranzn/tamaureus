@@ -2,6 +2,8 @@ pub mod albums;
 pub mod artists;
 pub mod open;
 
+use std::collections::HashSet;
+
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use sha2::{Digest, Sha256};
 use sqlx::SqliteConnection;
@@ -353,6 +355,65 @@ impl Database {
         let after = track_fields(&mut tx, track_id).await?;
         tx.commit().await.map_err(db_err)?;
         Ok((before, after))
+    }
+
+    // the songs on an album with this title that have no track number
+    pub async fn unnumbered_songs(&self, album: &str) -> Result<HashSet<i64>, String> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT t.id FROM tracks t JOIN albums a ON a.id = t.album_id
+             WHERE a.title_key = ? AND t.track_number IS NULL",
+        )
+        .bind(name_key(album))
+        .fetch_all(&self.db)
+        .await
+        .map_err(db_err)?;
+        Ok(ids.into_iter().collect())
+    }
+
+    // Only if it has no number yet and is on an album with this title. Returns the song as it
+    // was and as it is now, or None if it stays as it is
+    pub async fn number_song(
+        &self,
+        track_id: i64,
+        album: &str,
+        number: i64,
+        total: Option<i64>,
+    ) -> Result<Option<(ExtractedTrack, ExtractedTrack)>, String> {
+        let mut tx = self.db.begin_with("BEGIN IMMEDIATE").await.map_err(db_err)?;
+        let changed = sqlx::query(
+            "UPDATE tracks SET track_number = ? WHERE id = ? AND track_number IS NULL
+             AND album_id IN (SELECT id FROM albums WHERE title_key = ?)",
+        )
+        .bind(number)
+        .bind(track_id)
+        .bind(name_key(album))
+        .execute(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        if changed.rows_affected() == 0 {
+            return Ok(None);
+        }
+        if let Some(total) = total {
+            sqlx::query("DELETE FROM track_tags WHERE track_id = ? AND key IN ('TRACKTOTAL', 'TOTALTRACKS')")
+                .bind(track_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(db_err)?;
+            sqlx::query(
+                "INSERT INTO track_tags (track_id, key, position, value)
+                 SELECT ?1, 'TRACKTOTAL', COALESCE(MAX(position) + 1, 0), ?2
+                 FROM track_tags WHERE track_id = ?1",
+            )
+            .bind(track_id)
+            .bind(total.to_string())
+            .execute(&mut *tx)
+            .await
+            .map_err(db_err)?;
+        }
+        let mut after = track_fields(&mut tx, track_id).await?;
+        tx.commit().await.map_err(db_err)?;
+        after.track_total = total;
+        Ok(Some((ExtractedTrack { track_number: None, ..after.clone() }, after)))
     }
 
     // returns true when the deleted track was the queue's current song
@@ -811,6 +872,47 @@ pub async fn update_track(
     Ok(EditedTrack { album_id, file_error })
 }
 
+#[derive(Debug, serde::Deserialize)]
+pub struct SongNumber {
+    track_id: i64,
+    track_number: i64,
+}
+
+// Fills in the track numbers of songs that were added without one, now that an album link says
+// what they are. Returns how many got one
+#[tauri::command]
+pub async fn number_album_songs(
+    state: tauri::State<'_, Database>,
+    album: String,
+    total: Option<i64>,
+    songs: Vec<SongNumber>,
+) -> Result<usize, String> {
+    let mut count = 0;
+    for song in songs {
+        let numbered = state.number_song(song.track_id, &album, song.track_number, total).await?;
+        let Some((before, after)) = numbered else { continue };
+        count += 1;
+        let path = after.file_path.clone();
+        let written = tokio::task::spawn_blocking(move || update_tags(&before, &after))
+            .await
+            .map_err(|e| e.to_string())?;
+        match written {
+            Ok(None) => {}
+            Ok(Some(file_size)) => {
+                sqlx::query("UPDATE tracks SET file_size = ? WHERE id = ?")
+                    .bind(file_size)
+                    .bind(song.track_id)
+                    .execute(&state.db)
+                    .await
+                    .map_err(db_err)?;
+            }
+            // not fatal: the library has the number either way
+            Err(e) => eprintln!("could not write the track number to {path}: {e}"),
+        }
+    }
+    Ok(count)
+}
+
 #[tauri::command]
 pub async fn find_same_song(
     state: tauri::State<'_, Database>,
@@ -1156,6 +1258,32 @@ mod tests {
         let none = TrackDetails { album_id: None, track_number: None, track_total: None, release_year: None, upload_year: None };
         assert_eq!(lib.get_track_details(id).await.unwrap(), none);
         assert!(lib.get_track_details(999).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn only_songs_of_the_album_without_a_number_get_one() {
+        let lib = test_library().await;
+        let on = |title: &str, album: &str, number: Option<i64>| {
+            let mut s = song(title, "A");
+            s.album = album.into();
+            s.track_number = number;
+            s
+        };
+        let missing = lib.add_track(on("1", "Album", None)).await.unwrap();
+        let numbered = lib.add_track(on("2", "Album", Some(7))).await.unwrap();
+        let elsewhere = lib.add_track(on("3", "Other", None)).await.unwrap();
+        assert_eq!(lib.unnumbered_songs(" album ").await.unwrap(), [missing].into());
+
+        let (before, after) =
+            lib.number_song(missing, "ALBUM", 2, Some(10)).await.unwrap().unwrap();
+        assert_eq!((before.track_number, after.track_number), (None, Some(2)));
+        for id in [missing, numbered, elsewhere] {
+            assert!(lib.number_song(id, "Album", 5, Some(10)).await.unwrap().is_none());
+        }
+        let details = lib.get_track_details(missing).await.unwrap();
+        assert_eq!((details.track_number, details.track_total), (Some(2), Some(10)));
+        assert_eq!(lib.get_track_details(numbered).await.unwrap().track_number, Some(7));
+        assert_eq!(lib.get_track_details(elsewhere).await.unwrap().track_number, None);
     }
 
     #[tokio::test]

@@ -122,6 +122,7 @@ function Fields(props: { id: string; job: DownloadJob }) {
         if (isDownloading) return "Do this for all songs with this album";
         return count > 1 ? `Do this for all ${count} songs with this album` : null;
       },
+      always: ytdlpStore.isAlbum(props.job),
       initial: props.job.edits?.album_id === undefined,
       onChoose: (albumId, albums, forAll) =>
         ytdlpStore.answerAlbum(id, albumId, albums, forAll),

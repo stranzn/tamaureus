@@ -58,6 +58,7 @@ export interface ExtractedTrack {
   album_artist: string | null;
   album_artists: string[];
   track_number: number | null;
+  track_total: number | null;
   disc_number: number | null;
   release_year: number | null;
   upload_year: number | null;
@@ -87,6 +88,8 @@ interface PlaylistEntry {
   available: boolean; // false = private or deleted
   track_id: number | null; // the song in the library, if it was downloaded before
   thumbnail: string | null; // a link
+  track_number: number | null; // only for an album
+  needs_number: boolean; // it's in the library, on this album, but without a number
 }
 
 // ---- store ----
@@ -125,6 +128,7 @@ export interface DownloadJob {
   // only for a song of a playlist
   batchId: string | null;
   position: number; // in the playlist
+  trackNumber: number | null; // if that's an album
   // from the playlist, until the song's own details are known
   title: string | null;
   artist: string;
@@ -159,6 +163,8 @@ export interface Listing {
   thumbnail: string | null;
   truncated: boolean;
   entries: (PlaylistEntry & { picked: boolean })[];
+  isAlbum: boolean;
+  trackTotal: number | null; // only for an album
   createPlaylist: boolean;
   playlistName: string;
 }
@@ -176,6 +182,8 @@ export interface Batch {
   playlistStart: number; // after the songs that were in it already
   owned: { trackId: number; position: number }[]; // already in the library, only for the playlist
   albumAnswers: AlbumAnswer[];
+  // when it was the link of an album, and not somebody's playlist
+  album?: { title: string; trackTotal: number | null } | null;
 }
 
 interface DownloaderState {
@@ -343,6 +351,7 @@ const newJob = (url: string): DownloadJob => ({
   downloadAnyway: false,
   batchId: null,
   position: 0,
+  trackNumber: null,
   title: null,
   artist: "",
   thumbnail: null,
@@ -392,6 +401,8 @@ async function loadPlaylist(url: string): Promise<void> {
     thumbnail: null,
     truncated: false,
     entries: [],
+    isAlbum: false,
+    trackTotal: null,
     createPlaylist: true,
     playlistName: "",
   };
@@ -404,6 +415,8 @@ async function loadPlaylist(url: string): Promise<void> {
       thumbnail: string | null;
       entries: PlaylistEntry[];
       truncated: boolean;
+      is_album: boolean;
+      track_total: number | null;
     }>("list_playlist", { url });
     updateListing(id, {
       status: "ready",
@@ -411,6 +424,9 @@ async function loadPlaylist(url: string): Promise<void> {
       thumbnail: found.thumbnail,
       playlistName: found.title,
       truncated: found.truncated,
+      isAlbum: found.is_album,
+      trackTotal: found.track_total,
+      createPlaylist: !found.is_album, // it gets the page of the album already
       entries: found.entries.map((e) => ({ ...e, picked: e.available || isOwned(e) })),
     });
   } catch (err) {
@@ -439,6 +455,22 @@ function pickAll(listingId: string, picked: boolean): void {
   );
 }
 
+// the songs of the album that are in the library without a track number
+const songsToNumber = (listing: Listing) => listing.entries.filter((e) => e.needs_number);
+
+async function numberSongs(
+  album: string,
+  total: number | null,
+  songs: { track_id: number; track_number: number }[],
+): Promise<void> {
+  if (songs.length === 0) return;
+  try {
+    if (await invoke<number>("number_album_songs", { album, total, songs })) refreshLibrary();
+  } catch (err) {
+    console.error("Saving the track numbers failed:", err);
+  }
+}
+
 const playlistNameOf = (listing: Listing) => listing.playlistName.trim() || listing.title;
 
 async function downloadListing(listingId: string): Promise<void> {
@@ -456,6 +488,7 @@ async function downloadListing(listingId: string): Promise<void> {
       format: listing.format,
       batchId,
       position,
+      trackNumber: entry.track_number,
       title: entry.title,
       artist: entry.artist,
       thumbnail: entry.thumbnail,
@@ -473,13 +506,19 @@ async function downloadListing(listingId: string): Promise<void> {
       entry.track_id !== null ? [{ trackId: entry.track_id, position }] : [],
     ),
     albumAnswers: [],
+    album: listing.isAlbum ? { title: listing.title, trackTotal: listing.trackTotal } : null,
   };
+  const toNumber = songsToNumber(listing).map((e) => ({
+    track_id: e.track_id!,
+    track_number: e.track_number!,
+  }));
 
   closeListing(listingId);
   setState("batches", (all) => [batch, ...all]);
   // newest first, like all jobs: the first song of the playlist is the oldest
   setState("jobs", (jobs) => [...newJobs.reverse(), ...jobs]);
   pump();
+  serial(() => numberSongs(listing.title, listing.trackTotal, toNumber));
   // nothing to wait for
   if (newJobs.length === 0) {
     await serial(() => ensurePlaylist(batchId));
@@ -703,6 +742,36 @@ function answerAlbum(id: string, albumId: number | null, albums: number[], forAl
   others.forEach((j) => checkSong(j.id));
 }
 
+// Why the user is needed for this song. The songs of an album are all on the same one, so only
+// one of them asks which that is
+function issueToShow(job: DownloadJob): Issue | null {
+  if (job.issue !== "album" || !findBatch(job.batchId)?.album) return job.issue;
+  const title = titleKey(songOf(job).album);
+  const asking = jobsOf(job.batchId!).filter(
+    (j) => j.issue === "album" && titleKey(songOf(j).album) === title,
+  );
+  const first = asking.find((j) => j.id === state.editingId) ?? asking[0];
+  return first.id === job.id ? "album" : null;
+}
+
+// The songs of an album go where its first one went, also when they're by somebody else
+async function rememberAlbum(job: DownloadJob, title: string, trackId: number): Promise<void> {
+  const batch = findBatch(job.batchId);
+  if (!batch?.album || job.edits?.album_id !== undefined) return;
+  const key = titleKey(title);
+  if (batch.albumAnswers.some((a) => a.title === key && a.albumId !== null)) return;
+  const { album_id: albumId } = await invoke<{ album_id: number | null }>("get_track_details", {
+    trackId,
+  });
+  if (albumId === null) return;
+  updateBatch(batch.id, {
+    albumAnswers: [
+      ...findBatch(batch.id)!.albumAnswers,
+      { title: key, albumId, albums: [albumId] },
+    ],
+  });
+}
+
 function undoEdits(id: string): void {
   updateJob(id, { edits: null, error: null, onSame: "ask" });
   checkSong(id);
@@ -752,6 +821,13 @@ async function addWithoutReview(id: string): Promise<void> {
     }
     updateJob(id, { status: result.duplicate ? "duplicate" : "done" });
     refreshLibrary();
+    const album = findBatch(job.batchId)?.album;
+    if (!result.duplicate) {
+      await rememberAlbum(job, song.album, result.id).catch(console.error);
+    } else if (album && job.trackNumber !== null) {
+      const numbered = { track_id: result.id, track_number: job.trackNumber };
+      await numberSongs(album.title, album.trackTotal, [numbered]);
+    }
     // its artists are on the album now, which can answer the question for other songs
     jobsOf(job.batchId!)
       .filter((j) => j.issue === "album" && titleKey(songOf(j).album) === titleKey(song.album))
@@ -846,6 +922,12 @@ async function run(id: string, url: string, format: DownloadFormat): Promise<voi
       // removed just when it finished
       discardFile(track.file_path);
       return;
+    }
+    const album = findBatch(job.batchId)?.album;
+    if (album) {
+      track.track_number ??= job.trackNumber;
+      track.track_total = album.trackTotal;
+      track.album ||= album.title;
     }
     updateJob(id, { status: "ready", track, percent: 100 });
     if (job.batchId) checkSong(id); // then adds it, if "Add all" was pressed
@@ -946,6 +1028,7 @@ function clearFinished(): void {
 // not how far a download is, that changes all the time
 const SAVED = [
   "id", "url", "format", "status", "error", "playlistUrl", "batchId", "position", "title", "artist",
+  "trackNumber",
   "thumbnail", "edits", "issue", "sameTitle", "sameSong", "onSame", "downloadAnyway",
 ] as const satisfies (keyof DownloadJob)[];
 
@@ -1134,6 +1217,9 @@ export const ytdlpStore = {
   undoEdits,
   sameAlbumSongs,
   answerAlbum,
+  issueToShow,
+  songsToNumber,
+  isAlbum: (job: DownloadJob) => !!findBatch(job.batchId)?.album,
   answerSame,
   sameSongs,
   discardSong,

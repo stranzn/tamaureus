@@ -783,6 +783,7 @@ pub async fn download_song(
         album_artist,
         album_artists: metadata.album_artists.unwrap_or_default(),
         track_number,
+        track_total: None, // from the album link, see playlist_listing.rs
         disc_number,
         release_year,
         upload_year,

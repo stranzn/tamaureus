@@ -33,6 +33,7 @@ struct RawThumbnail {
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawEntry {
+    id: Option<String>,
     title: Option<String>,
     url: Option<String>,
     webpage_url: Option<String>,
@@ -54,6 +55,9 @@ pub struct PlaylistEntry {
     pub available: bool,       // false = private or deleted
     pub track_id: Option<i64>, // the song in the library, if it was downloaded before
     pub thumbnail: Option<String>, // a link, not every site has them
+    pub track_number: Option<i64>, // only for an album
+    // it's in the library, on this album, but without a number
+    pub needs_number: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -62,6 +66,8 @@ pub struct PlaylistListing {
     pub thumbnail: Option<String>,
     pub entries: Vec<PlaylistEntry>,
     pub truncated: bool, // there were more than MAX_SONGS
+    pub is_album: bool,
+    pub track_total: Option<i64>, // only for an album
 }
 
 // The same for every way to link to a song, to recognize the ones that were downloaded before
@@ -136,9 +142,21 @@ fn name_from_link(link: &str) -> Option<String> {
     is_name.then(|| name.trim().to_string())
 }
 
+// The title of an album on YouTube Music, whose songs are in the order of the album. Those
+// playlists have an id of their own kind and are called "Album - Title"
+fn album_title(playlist: &RawEntry) -> Option<&str> {
+    if !playlist.id.as_deref()?.starts_with("OLAK5uy_") {
+        return None;
+    }
+    let title = playlist.title.as_deref().unwrap_or_default().trim();
+    Some(title.strip_prefix("Album - ").unwrap_or(title).trim())
+}
+
 // a playlist can contain playlists, like the tabs of a channel
 fn collect(entries: Vec<Option<RawEntry>>, songs: &mut Vec<RawEntry>) {
-    for mut entry in entries.into_iter().flatten() {
+    for entry in entries {
+        // one that can't be shown still has its place in the list
+        let mut entry = entry.unwrap_or_default();
         match entry.entries.take() {
             Some(inner) => collect(inner, songs),
             None => songs.push(entry),
@@ -154,8 +172,12 @@ fn read_listing(json: &str, library: &HashMap<String, i64>) -> Result<PlaylistLi
         return Err("this link isn't a playlist".to_string());
     };
 
+    let album = album_title(&playlist).map(str::to_string);
+    let is_album = album.is_some();
+
     let mut songs = Vec::new();
     collect(entries, &mut songs);
+    let track_total = is_album.then(|| songs.len().max(playlist.playlist_count.unwrap_or(0)) as i64);
     let truncated = songs.len() > MAX_SONGS
         || playlist.playlist_count.is_some_and(|count| count > MAX_SONGS);
     songs.truncate(MAX_SONGS);
@@ -197,6 +219,8 @@ fn read_listing(json: &str, library: &HashMap<String, i64>) -> Result<PlaylistLi
                 available,
                 track_id: library.get(&key).copied(),
                 thumbnail,
+                track_number: is_album.then_some(i as i64 + 1),
+                needs_number: false, // see list_playlist
                 url,
             })
         })
@@ -206,10 +230,12 @@ fn read_listing(json: &str, library: &HashMap<String, i64>) -> Result<PlaylistLi
         return Err("this playlist has no songs".to_string());
     }
     Ok(PlaylistListing {
-        title: playlist.title.unwrap_or_default().trim().to_string(),
+        title: album.unwrap_or_else(|| playlist.title.unwrap_or_default().trim().to_string()),
         thumbnail,
         entries,
         truncated,
+        is_album,
+        track_total,
     })
 }
 
@@ -245,7 +271,15 @@ pub async fn list_playlist(
         return Err(summarize_error(&lines));
     }
 
-    read_listing(&String::from_utf8_lossy(&output.stdout), &downloaded_songs(&state).await?)
+    let library = downloaded_songs(&state).await?;
+    let mut listing = read_listing(&String::from_utf8_lossy(&output.stdout), &library)?;
+    if listing.is_album {
+        let unnumbered = state.unnumbered_songs(&listing.title).await?;
+        for entry in &mut listing.entries {
+            entry.needs_number = entry.track_id.is_some_and(|id| unnumbered.contains(&id));
+        }
+    }
+    Ok(listing)
 }
 
 // their link_key and id
@@ -346,6 +380,8 @@ mod tests {
             available: true,
             track_id: None,
             thumbnail: None,
+            track_number: None,
+            needs_number: false,
         };
         assert_eq!(
             listing.entries,
@@ -365,6 +401,31 @@ mod tests {
                 entry("https://soundcloud.com/a/four", "four", ""),
             ]
         );
+    }
+
+    #[test]
+    fn an_album_has_track_numbers() {
+        let json = r#"{
+            "id": "OLAK5uy_abc", "title": "Album - Whenever You Need Somebody", "playlist_count": 5,
+            "entries": [
+                {"url": "https://music.youtube.com/watch?v=1", "title": "One"},
+                null,
+                {"url": "https://music.youtube.com/watch?v=3", "title": "[Deleted video]"},
+                {"url": "https://music.youtube.com/watch?v=4", "title": "Four"}
+            ]
+        }"#;
+        let album = read_listing(json, &HashMap::new()).unwrap();
+        assert_eq!((album.title.as_str(), album.is_album), ("Whenever You Need Somebody", true));
+        assert_eq!(album.track_total, Some(5));
+        // the ones that can't be downloaded keep their number
+        let numbers: Vec<_> = album.entries.iter().map(|e| e.track_number).collect();
+        assert_eq!(numbers, [Some(1), Some(3), Some(4)]);
+
+        // somebody's playlist with a name like that
+        let playlist = read_listing(&json.replace("OLAK5uy_", "PL"), &HashMap::new()).unwrap();
+        assert_eq!(playlist.title, "Album - Whenever You Need Somebody");
+        assert!(!playlist.is_album && playlist.track_total.is_none());
+        assert!(playlist.entries.iter().all(|e| e.track_number.is_none()));
     }
 
     #[test]
