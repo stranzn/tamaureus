@@ -25,3 +25,12 @@ export function savedChoice<T extends string | number>(key: string, options: rea
 }
 
 export const [focusDelay, setFocusDelay] = savedChoice<FocusDelay>("focus-delay", FOCUS_DELAYS);
+
+// focus mode has a button on the listen page, and doesn't start or end by itself
+const [hasFocusButton, setHasFocusButton] = createSignal(
+  localStorage.getItem("focus-button") === "true",
+);
+export { hasFocusButton };
+export function toggleFocusButton() {
+  localStorage.setItem("focus-button", String(setHasFocusButton((on) => !on)));
+}

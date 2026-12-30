@@ -205,9 +205,9 @@ export default function Visualizer(props: {
   });
 
   onMount(() => {
-    // a theme is a class on the page, see theme-toggle.tsx
+    // a theme is a class on the page, or its style for one the user made, see themeStore.ts
     const observer = new MutationObserver(() => (colors = null));
-    observer.observe(document.documentElement, { attributeFilter: ["class"] });
+    observer.observe(document.documentElement, { attributeFilter: ["class", "style"] });
     onCleanup(() => {
       observer.disconnect();
       cancelAnimationFrame(frame);

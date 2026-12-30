@@ -10,6 +10,7 @@ export default function ColorWheel(props: {
   hue: number; // degrees
   saturation: number; // 0-100
   shade: number; // 0-100, the whole wheel gets darker
+  color?: string; // what the marker shows, when that's not the place it's at
   onChange: (color: { hue: number; saturation: number }) => void;
 }) {
   let wheel!: HTMLDivElement;
@@ -71,7 +72,7 @@ export default function ColorWheel(props: {
         style={{
           left: place(Math.cos(angle())),
           top: place(Math.sin(angle())),
-          background: wheelColor(props.hue, props.saturation, props.shade),
+          background: props.color ?? wheelColor(props.hue, props.saturation, props.shade),
           "border-color": "#fff",
           "box-shadow": "0 0 0 1px rgb(0 0 0 / 0.5)",
         }}

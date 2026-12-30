@@ -6,11 +6,13 @@ import Menu from "../components/menu";
 import Player from "../components/player";
 import QueueSidebar from "../components/QueueSidebar";
 import SearchBar from "../components/search-bar";
+import ThemeEditor from "../components/theme-editor";
 import TitleBar from "../components/title-bar";
 import EditSongWindow from "../components/modals/edit-song";
 import { corner } from "../store/cornerStore";
 import { focusMode } from "../store/focusStore";
 import { sidePanel } from "../store/sidePanelStore";
+import { isEditingTheme } from "../store/themeStore";
 import { playerStore } from "../store/playerStore";
 import { hasDialog } from "../store/dialogStore";
 import { onSpace } from "../utils/keyboard";
@@ -93,7 +95,14 @@ const RootLayout: ParentComponent = (props) => {
                     {/* Queue sidebar — hidden in Setup, renders nothing when closed */}
                     <Show when={!isSetup()}>
                         <FocusBar side="right">
-                            <Show when={sidePanel()} fallback={<QueueSidebar />}>
+                            <Show
+                                when={sidePanel()}
+                                fallback={
+                                    <Show when={isEditingTheme()} fallback={<QueueSidebar />}>
+                                        <ThemeEditor />
+                                    </Show>
+                                }
+                            >
                                 {(panel) => panel().render()}
                             </Show>
                         </FocusBar>

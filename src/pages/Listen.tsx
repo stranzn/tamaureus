@@ -2,13 +2,14 @@ import { A } from "@solidjs/router";
 import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import ArtBackdrop from "../components/art-backdrop";
-import { CornersIn, CornersOut } from "../components/icons";
+import { CornersIn, CornersOut, FrameCorners } from "../components/icons";
 import ListenMenu from "../components/listen/ListenMenu";
 import SeekBar from "../components/listen/SeekBar";
 import UpNext from "../components/listen/UpNext";
 import Visualizer from "../components/listen/Visualizer";
-import { focusMode, trackFocusMode } from "../store/focusStore";
+import { focusMode, isStill, toggleFocusMode, trackFocusMode } from "../store/focusStore";
 import { isFullscreen, toggleFullscreen } from "../store/fullscreenStore";
+import { hasFocusButton } from "../store/listenStore";
 import { playerStore } from "../store/playerStore";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 import { visualizer } from "../store/visualizerStore";
@@ -113,9 +114,20 @@ function PageButtons() {
   return (
     <div
       class="absolute top-2 right-3 z-10 flex transition-opacity duration-200 motion-reduce:transition-none"
-      classList={{ "opacity-0": focusMode() }}
+      classList={{ "opacity-0": isStill() }}
     >
       <ListenMenu buttonClass={pageButton} />
+      {/* left of fullscreen, so that one stays in the corner */}
+      <Show when={hasFocusButton() && queueStore.currentTrack()}>
+        <button
+          class={pageButton}
+          onClick={toggleFocusMode}
+          title={focusMode() ? "Exit focus mode (Esc)" : "Focus mode"}
+          aria-label={focusMode() ? "Exit focus mode" : "Focus mode"}
+        >
+          <FrameCorners size={20} />
+        </button>
+      </Show>
       <button
         class={pageButton}
         onClick={toggleFullscreen}

@@ -34,7 +34,12 @@ export default function SettingSelect(props: Props) {
           "
         >
           <For each={props.options}>
-            {(item) => <option value={item.value}>{item.label}</option>}
+            {(item) => (
+              // selected: the options can change, ex. when a theme gets another name
+              <option value={item.value} selected={item.value === props.value}>
+                {item.label}
+              </option>
+            )}
           </For>
         </select>
 

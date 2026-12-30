@@ -14,12 +14,33 @@ export function wheelColor(hue: number, saturation: number, shade: number): stri
   return toHex([channel(5), channel(3), channel(1)]);
 }
 
+export const hexToRgb = (hex: string) =>
+  [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as [number, number, number];
+
+// where a colour is on the wheel, the other way around
+export function onWheel(hex: string): { hue: number; saturation: number; shade: number } {
+  const [r, g, b] = hexToRgb(hex);
+  const most = Math.max(r, g, b);
+  const range = most - Math.min(r, g, b);
+  let hue = 0;
+  if (range > 0) {
+    if (most === r) hue = ((g - b) / range + 6) % 6;
+    else if (most === g) hue = (b - r) / range + 2;
+    else hue = (r - g) / range + 4;
+  }
+  return {
+    hue: Math.round(hue * 60) % 360,
+    saturation: most === 0 ? 0 : Math.round((range / most) * 100),
+    shade: Math.round((1 - most / 255) * 100),
+  };
+}
+
 // ── The colours of a cover ──────────────────────────────────────────────
 // In OKLab, where the same lightness looks equally light in every colour. With RGB or HSL a
 // yellow and a blue that should be equal are far apart (bottosson.github.io/posts/oklab)
 
 // chroma: how colourful, 0 is grey and 0.3 about the most there is. hue: radians
-interface Tone {
+export interface Tone {
   lightness: number; // 0-1
   chroma: number;
   hue: number;
@@ -40,7 +61,7 @@ function toLab(r: number, g: number, b: number): [number, number, number] {
   ];
 }
 
-function toneToHex({ lightness, chroma, hue }: Tone): string {
+export function toneToHex({ lightness, chroma, hue }: Tone): string {
   const a = Math.cos(hue) * chroma;
   const b = Math.sin(hue) * chroma;
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -56,6 +77,11 @@ function toneToHex({ lightness, chroma, hue }: Tone): string {
     return toneToHex({ lightness, chroma: chroma * 0.95, hue });
   }
   return toHex(linear.map((c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)));
+}
+
+export function hexToTone(hex: string): Tone {
+  const [lightness, a, b] = toLab(...hexToRgb(hex));
+  return { lightness, chroma: Math.hypot(a, b), hue: Math.atan2(b, a) };
 }
 
 const GREY = 0.03; // less colourful than this has no real hue

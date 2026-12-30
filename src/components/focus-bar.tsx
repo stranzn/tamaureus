@@ -1,5 +1,6 @@
 import { createEffect, createSignal, type ParentProps } from "solid-js";
 import { focusMode } from "../store/focusStore";
+import { hasFocusButton } from "../store/listenStore";
 
 type Side = "top" | "left" | "right" | "bottom";
 
@@ -22,6 +23,8 @@ export default function FocusBar(props: ParentProps<{ side: Side; class?: string
         "pointer-events-none opacity-0 duration-500": focusMode(),
         "duration-200": !focusMode(),
       }}
+      // so Tab can't reach what isn't there. Only with the button, otherwise a key ends it anyway
+      inert={focusMode() && hasFocusButton()}
       style={{ [`margin-${props.side}`]: `${-size()}px` }}
     >
       {props.children}

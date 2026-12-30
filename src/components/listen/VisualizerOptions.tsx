@@ -140,7 +140,7 @@ function Choice<T extends string>(props: {
   );
 }
 
-function Amount(props: { label: string; value: number; onChange: (value: number) => void }) {
+export function Amount(props: { label: string; value: number; onChange: (value: number) => void }) {
   return (
     <Slider
       value={[props.value]}

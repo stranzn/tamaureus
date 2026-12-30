@@ -1,11 +1,18 @@
 import { createEffect, createSignal, For, onCleanup, Show, type Component, type JSX } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
-import { Check, CaretRight, DotsThree, Plus, Timer, Waveform } from "../icons";
+import { Check, CaretRight, DotsThree, FrameCorners, Plus, Waveform } from "../icons";
 import AddToPlaylist from "./AddToPlaylist";
 import VisualizerOptions from "./VisualizerOptions";
+import SettingSwitch from "../setting-switch";
 import { holdFocusMode } from "../../store/focusStore";
 import { queueStore } from "../../store/queueStore";
-import { FOCUS_DELAYS, focusDelay, setFocusDelay } from "../../store/listenStore";
+import {
+  FOCUS_DELAYS,
+  focusDelay,
+  hasFocusButton,
+  setFocusDelay,
+  toggleFocusButton,
+} from "../../store/listenStore";
 import { POSITIONS, visualizer } from "../../store/visualizerStore";
 
 type Submenu = "playlist" | "visualizer" | "focus";
@@ -164,16 +171,28 @@ export default function ListenMenu(props: { buttonClass: string }) {
             </Row>
             <Row
               name="focus"
-              icon={Timer}
+              icon={FrameCorners}
               label="Focus mode"
-              value={labelOf(FOCUS_DELAYS, focusDelay())}
+              value={hasFocusButton() ? "Manual" : labelOf(FOCUS_DELAYS, focusDelay())}
             >
-              <Choices
-                title="Start without input for"
-                options={FOCUS_DELAYS}
-                value={focusDelay()}
-                onChoose={setFocusDelay}
-              />
+              <div class="w-60">
+                <div class="px-4">
+                  <SettingSwitch
+                    label="Manual"
+                    description="Start and end it with a button next to fullscreen"
+                    checked={hasFocusButton()}
+                    onToggle={toggleFocusButton}
+                  />
+                </div>
+                <Show when={!hasFocusButton()}>
+                  <Choices
+                    title="Start when idle for"
+                    options={FOCUS_DELAYS}
+                    value={focusDelay()}
+                    onChoose={setFocusDelay}
+                  />
+                </Show>
+              </div>
             </Row>
           </div>
         </Portal>
@@ -190,8 +209,8 @@ function Choices<T extends string | number>(props: {
   onChoose: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={props.title} class="w-48 pb-1">
-      <p class="mb-1 border-b border-line px-4 py-2 text-xs font-semibold text-ink-muted">
+    <div role="radiogroup" aria-label={props.title} class="pb-1">
+      <p class="mb-1 border-y border-line px-4 py-2 text-xs font-semibold text-ink-muted">
         {props.title}
       </p>
       <For each={props.options}>

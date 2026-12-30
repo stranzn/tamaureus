@@ -92,7 +92,8 @@
    A theme is one block that sets all of these, and color-scheme: light or dark, for what
    the browser draws itself. Nothing else in the app knows which themes there are. New one:
    copy the Dark block, also for a light theme, then add its class name to THEME_OPTIONS in
-   components/theme-toggle.tsx. What a block leaves out is as in Light
+   store/themeStore.ts. What a block leaves out is as in Light. The themes users make have
+   no block, their colours are worked out in utils/theme-colors.ts
    ──────────────────────────────────────────────────────────────────────────── */
 
 /* ─── Light: soft stone and gold ─────────────────────────────────────────── */
@@ -265,7 +266,7 @@
   --row-filter: blur(10px) brightness(0.8) saturate(1.25);
 }
 
-/* ─── Black: true black and white, playing in clear blue ────────────────────── */
+/* ─── Black: true black and white, playing in lavender ──────────────────── */
 .black {
   color-scheme: dark;
 
@@ -286,9 +287,9 @@
   --color-accent-soft:  #232327;
   --color-on-accent:    #101012;
 
-  --color-playing:      #7fb4e6;
-  --color-playing-soft: #121a21;
-  --color-on-playing:   #07131c;
+  --color-playing:      #a3a1e6;
+  --color-playing-soft: #18181f;
+  --color-on-playing:   #100f1f;
 
   --background-color-accent:       var(--color-accent);
   --background-color-accent-hover: var(--color-accent-hover);

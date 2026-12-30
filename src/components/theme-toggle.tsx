@@ -1,77 +1,50 @@
-import { createSignal, createEffect } from "solid-js";
-import { emit, listen } from "@tauri-apps/api/event";
+import { Show } from "solid-js";
 import SettingSelect from "./setting-select";
-
-// 1. CONFIGURATION
-const THEME_OPTIONS = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "midnight", label: "Midnight" },
-  { value: "black", label: "Black" },
-] as const;
-
-// 2. TYPES
-// This creates a type: "system" | "light" | "dark" | ...
-type ThemeValue = typeof THEME_OPTIONS[number]["value"];
-
-// Helper to extract just the theme values (excluding system) for cleanup
-const THEME_CLASSES = THEME_OPTIONS
-  .map((t) => t.value)
-  .filter((v): v is Exclude<ThemeValue, "system"> => v !== "system");
-
-/**
- * Shared helper to resolve 'system' into 'light' or 'dark'
- */
-const getEffectiveThemeClass = (selectedTheme: ThemeValue): string => {
-  if (selectedTheme === "system") {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }
-  return selectedTheme;
-};
-
-const savedTheme = (): ThemeValue => {
-  const saved = localStorage.getItem("theme");
-  return THEME_OPTIONS.find((t) => t.value === saved)?.value ?? "system";
-};
-
-function applyTheme(theme = savedTheme()) {
-  const html = document.documentElement;
-  const effectiveClass = getEffectiveThemeClass(theme);
-
-  // DYNAMIC CLEANUP: Remove any class that exists in our configuration
-  html.classList.remove(...THEME_CLASSES);
-
-  // Add the new class (unless it's 'light', which is default)
-  if (effectiveClass !== "light") {
-    html.classList.add(effectiveClass);
-  }
-}
+import { smallButton } from "./download/shared";
+import {
+  createTheme,
+  customTheme,
+  customThemes,
+  isEditingTheme,
+  openThemeEditor,
+  setTheme,
+  theme,
+  THEME_OPTIONS,
+} from "../store/themeStore";
 
 export default function ThemeToggle() {
-  const [theme, setTheme] = createSignal<ThemeValue>(savedTheme());
-
-  createEffect(() => {
-    localStorage.setItem("theme", theme());
-    applyTheme();
-    void emit("theme_changed", theme());
-  });
+  const options = () => [
+    ...THEME_OPTIONS,
+    ...customThemes().map((t) => ({ value: t.id, label: t.name.trim() || "Unnamed theme" })),
+  ];
 
   return (
-    <SettingSelect
-      label="Theme"
-      description="System follows the light or dark setting of your computer"
-      value={theme()}
-      options={THEME_OPTIONS}
-      onChange={(value) => setTheme(value as ThemeValue)}
-    />
+    <>
+      <SettingSelect
+        label="Theme"
+        description="System follows the light or dark setting of your computer"
+        value={theme()}
+        options={options()}
+        onChange={setTheme}
+      />
+      <div class="flex items-center justify-between gap-4 py-3">
+        <div class="flex min-w-0 flex-col gap-0.5">
+          <span class="text-sm font-medium text-ink">Custom themes</span>
+          <span class="text-xs text-pretty text-ink-muted">
+            A new one starts as a copy of the theme above
+          </span>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <Show when={customTheme()}>
+            <button class={smallButton} disabled={isEditingTheme()} onClick={openThemeEditor}>
+              Edit
+            </button>
+          </Show>
+          <button class={smallButton} disabled={isEditingTheme()} onClick={createTheme}>
+            New theme
+          </button>
+        </div>
+      </div>
+    </>
   );
-}
-
-// call once in every window, when it opens. "System" also follows a change while the app is
-// open, and the popout player what's picked in the settings
-export function mountTheme() {
-  applyTheme();
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => applyTheme());
-  void listen<ThemeValue>("theme_changed", ({ payload }) => applyTheme(payload));
 }
