@@ -1,5 +1,6 @@
 import { For, Show } from "solid-js";
 import { Slider } from "@kobalte/core/slider";
+import ColorWheel from "./ColorWheel";
 import {
   COLORS,
   ORDERS,
@@ -35,11 +36,22 @@ export default function VisualizerOptions() {
         />
         <Choice
           label="Colour"
-          columns="grid-cols-3"
+          columns="grid-cols-[repeat(5,auto)]"
           options={COLORS}
           value={visualizer.color}
           onChoose={(color) => setVisualizer({ color })}
         />
+        <Show when={visualizer.color === "custom"}>
+          <div class="flex flex-col gap-2">
+            <ColorWheel
+              hue={visualizer.hue}
+              saturation={visualizer.saturation}
+              shade={visualizer.shade}
+              onChange={setVisualizer}
+            />
+            <Amount label="Shade" value={visualizer.shade} onChange={(shade) => setVisualizer({ shade })} />
+          </div>
+        </Show>
         {/* a wave is the sound itself, without frequencies */}
         <Show when={!isWave()}>
           <Choice

@@ -1,8 +1,11 @@
-import { createEffect, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, onCleanup, onMount } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { playerStore } from "../../store/playerStore";
+import { queueStore } from "../../store/queueStore";
 import { RANGES, visualizer } from "../../store/visualizerStore";
+import { coverTones, readableTones, wheelColor } from "../../utils/color";
 import { countFor, dim, draw, type Scene } from "../../utils/draw-visualizer";
+import { coverUrl } from "../../utils/image";
 import { bands, spectrum, wave } from "../../utils/sound";
 
 const APPEAR = 0.25; // seconds to come and go when the song starts and pauses
@@ -23,7 +26,8 @@ export default function Visualizer(props: {
   let peak = 0.6; // the highest of the last moments: a quiet song also gets high bars
   let heights = new Float32Array(0);
   let flow = 0; // seconds that a ribbon has moved, faster when it's loud
-  let colors: ReturnType<typeof themeColors> | null = null;
+  let colors: ReturnType<typeof readColors> | null = null;
+  let tones: Awaited<ReturnType<typeof coverTones>> = null; // of the cover, null without one
 
   let sound: { rate: number; samples: Float32Array } | null = null;
   let isAsking = false;
@@ -43,15 +47,17 @@ export default function Visualizer(props: {
     }
   };
 
-  const themeColors = () => {
+  const readColors = () => {
     const style = getComputedStyle(canvas);
+    const isDark = style.colorScheme.includes("dark");
     return {
+      cover: tones && readableTones(tones, isDark),
       theme: style.getPropertyValue("--background-color-playing").trim(),
       accent: style.getPropertyValue("--background-color-accent").trim(),
       text: style.getPropertyValue("--color-ink").trim(),
       // brighter than the rest on a dark theme, and a deeper gold on a light one
       highlight: style
-        .getPropertyValue(style.colorScheme.includes("dark") ? "--color-ink" : "--color-accent")
+        .getPropertyValue(isDark ? "--color-ink" : "--color-accent")
         .trim(),
     };
   };
@@ -145,19 +151,25 @@ export default function Visualizer(props: {
     const count = countFor(visualizer, scene);
     if (isPlaying || heights.length !== count) update(count, elapsed);
 
-    colors ??= themeColors();
-    const { theme, accent, text, highlight } = colors;
+    colors ??= readColors();
+    const { cover: ofCover, theme, accent, text, highlight } = colors;
+    const { color, hue, saturation, shade } = visualizer;
     const average = heights.reduce((sum, height) => sum + Math.abs(height), 0) / heights.length;
     flow += elapsed * (0.6 + average * 1.8);
     // the ribbons have both colours of the theme, where it has two
     const first = visualizer.style === "ribbon" ? accent : theme;
     ctx.globalAlpha = (0.1 + (visualizer.strength / 100) * 0.9) * presence;
-    const pairs: Record<typeof visualizer.color, [string, string]> = {
+    const custom = wheelColor(hue, saturation, shade);
+    const pairs: Record<typeof color, [string, string]> = {
       theme: [first, theme],
       text: [text, text],
       fade: [first, text],
+      cover: ofCover ?? [first, theme],
+      custom: [custom, custom],
     };
-    draw(ctx, scene, visualizer, heights, pairs[visualizer.color], highlight, flow);
+    // the gold of a light theme doesn't go with every colour
+    const isOwn = color === "custom" || (color === "cover" && ofCover);
+    draw(ctx, scene, visualizer, heights, pairs[color], isOwn ? text : highlight, flow);
     const details = props.details()?.getBoundingClientRect();
     if (details) {
       const { width, height } = details;
@@ -174,6 +186,22 @@ export default function Visualizer(props: {
     if (!playerStore.isPlaying()) return;
     last = performance.now();
     schedule();
+  });
+
+  // the same for songs with the same cover
+  const coverAddress = createMemo(() =>
+    visualizer.color === "cover" ? coverUrl(queueStore.currentTrack()?.cover) : null,
+  );
+  createEffect(() => {
+    const url = coverAddress();
+    let isCurrent = true;
+    onCleanup(() => (isCurrent = false));
+    // the colours of the cover before stay until these are there
+    void (url ? coverTones(url) : Promise.resolve(null)).then((found) => {
+      if (!isCurrent) return;
+      tones = found;
+      colors = null;
+    });
   });
 
   onMount(() => {

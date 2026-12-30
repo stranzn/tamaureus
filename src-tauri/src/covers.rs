@@ -43,6 +43,8 @@ fn response(cover: Result<Option<Cover>, sqlx::Error>) -> Response<Vec<u8>> {
     match cover {
         Ok(Some((mime, data))) => Response::builder()
             .header(header::CONTENT_TYPE, mime)
+            // the page may read its colours, for the visualizer
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
             // another picture has another hash, so this one never changes
             .header(header::CACHE_CONTROL, "max-age=31536000, immutable")
             .body(data)
@@ -65,6 +67,7 @@ mod tests {
         let found = response(Ok(Some(("image/png".into(), b"cover".to_vec()))));
         assert_eq!(found.status(), StatusCode::OK);
         assert_eq!(found.headers()[header::CONTENT_TYPE], "image/png");
+        assert_eq!(found.headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*");
         assert_eq!(found.body(), b"cover");
 
         assert_eq!(response(Ok(None)).status(), StatusCode::NOT_FOUND);

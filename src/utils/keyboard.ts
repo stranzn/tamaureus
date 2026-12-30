@@ -31,7 +31,8 @@ const PRESSABLE = "button, summary, input[type=checkbox], input[type=radio], [ro
 
 // Space does `action` anywhere in the app, except while typing, or on a button reached with
 // Tab, which it presses as usual. A clicked button also keeps the focus, but there Space
-// shouldn't press it again. Returns a function that stops it
+// shouldn't press it again. In a question (message-window.tsx) it always presses the button, as
+// that has the focus from the start. Returns a function that stops it
 export function onSpace(action: () => void) {
   let usedTab = false; // to get to what has the focus, instead of the mouse
 
@@ -41,7 +42,8 @@ export function onSpace(action: () => void) {
     if (e.key !== " " || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return;
 
     const target = e.target instanceof Element ? e.target : null;
-    if (target?.closest(TYPING) || (usedTab && target?.closest(PRESSABLE))) return;
+    const canPress = usedTab || !!target?.closest("[role=alertdialog]");
+    if (target?.closest(TYPING) || (canPress && target?.closest(PRESSABLE))) return;
 
     e.preventDefault(); // no scrolling, and no press of a clicked button
     e.stopPropagation(); // nor of a clicked row, see onActivate

@@ -4,12 +4,11 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use tauri::{
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent,
 };
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 #[derive(Default)]
 pub struct Closing {
     unfinished: AtomicUsize, // downloads that stop when the app quits
-    asking: AtomicBool,
+    unanswered: AtomicBool, // the page was told to ask, and hasn't said yet that it does
     #[cfg(target_os = "macos")]
     hide_after_fullscreen: AtomicBool,
 }
@@ -18,6 +17,17 @@ pub struct Closing {
 #[tauri::command]
 pub fn set_unfinished_downloads(count: usize, closing: State<'_, Closing>) {
     closing.unfinished.store(count, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub fn quit_question_shown(closing: State<'_, Closing>) {
+    closing.unanswered.store(false, Ordering::SeqCst);
+}
+
+// it was asked, or can't do anything else
+#[tauri::command]
+pub fn quit_now(app: AppHandle) {
+    app.exit(0);
 }
 
 pub fn show(app: &AppHandle) {
@@ -99,44 +109,23 @@ pub fn quit(app: &AppHandle) {
     }
 }
 
-// false = there are unfinished downloads. The user is asked, and it quits if that's fine
+// false = there are unfinished downloads. The page asks the user, and calls quit_now if that's
+// fine, see quitStore.ts
 fn may_quit(app: &AppHandle) -> bool {
     let closing = app.state::<Closing>();
     let count = closing.unfinished.load(Ordering::SeqCst);
     if count == 0 {
         return true;
     }
-    // tried again while the question is open
-    if closing.asking.swap(true, Ordering::SeqCst) {
-        return false;
+    // the page didn't react the last time, so it's stuck and can't ask
+    if closing.unanswered.swap(true, Ordering::SeqCst) {
+        return true;
     }
-
-    let text = if count == 1 {
-        "1 download isn't finished. It starts again the next time you open the Download page.".to_string()
-    } else {
-        format!("{count} downloads aren't finished. They start again the next time you open the Download page.")
-    };
     let app = app.clone();
     // not on this thread: macOS waits for our answer on it
     std::thread::spawn(move || {
         show(&app);
-        let mut question = app
-            .dialog()
-            .message(text)
-            .title("Close Tamaureus?")
-            .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                "Close anyway".to_string(),
-                "Keep it open".to_string(),
-            ));
-        if let Some(window) = app.get_webview_window("main") {
-            question = question.parent(&window);
-        }
-        let close = question.blocking_show();
-        app.state::<Closing>().asking.store(false, Ordering::SeqCst);
-        if close {
-            app.exit(0);
-        }
+        let _ = app.emit("ask_before_quitting", count);
     });
     false
 }

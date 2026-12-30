@@ -15,23 +15,19 @@ mod window;
 use crate::player::AudioPlayer;
 use tauri::webview::PageLoadEvent;
 use tauri::Manager;
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 use tauri_plugin_window_state::StateFlags;
 
-// about something that happened while the app was starting
-fn tell(app: &tauri::AppHandle, title: &str, text: String, kind: MessageDialogKind, quit: bool) {
-    let mut message = app.dialog().message(text).title(title).kind(kind);
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show(); // the page may still be loading
-        message = message.parent(&window);
-    }
-    let app = app.clone();
-    std::thread::spawn(move || {
-        message.blocking_show();
-        if quit {
-            app.exit(1);
-        }
-    });
+// Something that happened while the app was starting. The page asks for it and shows it
+#[derive(Clone, serde::Serialize)]
+struct Notice {
+    title: &'static str,
+    text: String,
+    is_fatal: bool, // there's no library, so the app can only be closed
+}
+
+#[tauri::command]
+fn startup_notice(app: tauri::AppHandle) -> Option<Notice> {
+    app.try_state::<Notice>().map(|notice| notice.inner().clone())
 }
 
 async fn open_library(
@@ -113,9 +109,11 @@ pub fn run() {
             let (state, set_aside) = match tauri::async_runtime::block_on(open_library(&path)) {
                 Ok(library) => library,
                 Err(e) => {
-                    let text = format!("{e}\n\nThe library is in {}", path.display());
-                    let title = "Tamaureus can't open your library";
-                    tell(app.handle(), title, text, MessageDialogKind::Error, true);
+                    app.manage(Notice {
+                        title: "Tamaureus can't open your library",
+                        text: format!("{e}\n\nThe library is in {}", path.display()),
+                        is_fatal: true,
+                    });
                     return Ok(());
                 }
             };
@@ -126,7 +124,7 @@ pub fn run() {
                      music folder. The old library is kept in {}",
                     backup.display()
                 );
-                tell(app.handle(), "New library", text, MessageDialogKind::Info, false);
+                app.manage(Notice { title: "New library", text, is_fatal: false });
             }
             app.manage(state);
 
@@ -210,7 +208,10 @@ pub fn run() {
             utils::read_file_as_base64,
             utils::delete_track_file,
             utils::get_music_folder,
+            startup_notice,
             window::set_unfinished_downloads,
+            window::quit_question_shown,
+            window::quit_now,
             window::toggle_popout,
             #[cfg(target_os = "macos")]
             window::show_window_buttons,

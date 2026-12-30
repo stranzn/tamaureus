@@ -1,7 +1,8 @@
 import { useNavigate, useParams } from "@solidjs/router";
 import { createMemo, createSignal, onMount, Show } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
-import { message, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
+import { tell } from "../store/dialogStore";
 import { playerStore } from "../store/playerStore";
 import PlaylistHeader from "../components/playlist/PlaylistHeader";
 import PlaylistTrackList from "../components/playlist/PlaylistTrackList";
@@ -243,7 +244,7 @@ function PlaylistView(props: { id: number }) {
       }, 1200);
     } catch (err) {
       console.error("Failed to save:", err);
-      void message(String(err), { title: "The playlist couldn't be saved", kind: "warning" });
+      void tell("The playlist couldn't be saved", String(err));
     } finally {
       setIsSaving(false);
     }

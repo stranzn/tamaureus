@@ -20,11 +20,12 @@ export const STYLES = [
   { value: "ribbon", label: "Ribbon" }, // fine strands that twist around each other
 ] as const;
 
-// always colours of the theme, see visualizer.ts
 export const COLORS = [
   { value: "theme", label: "Theme" },
   { value: "text", label: "Text" },
   { value: "fade", label: "Fade" }, // from the one to the other
+  { value: "cover", label: "Cover" }, // of the song that's playing
+  { value: "custom", label: "Custom" }, // picked on a wheel
 ] as const;
 
 // Hz
@@ -54,6 +55,10 @@ export interface VisualizerSettings {
   thickness: number;
   smoothness: number;
   strength: number; // brightness: how much it stands out from the background
+  // the custom colour, see wheelColor
+  hue: number; // 0-360
+  saturation: number;
+  shade: number;
 }
 
 // the detail and thickness are the bars of the seek bar: 3px wide, 2px apart
@@ -68,6 +73,9 @@ const DEFAULTS: VisualizerSettings = {
   thickness: 53,
   smoothness: 40,
   strength: 75,
+  hue: 200,
+  saturation: 60,
+  shade: 0,
 };
 
 const CHOICES = { position: POSITIONS, style: STYLES, color: COLORS, range: RANGES, order: ORDERS };
@@ -75,7 +83,7 @@ const CHOICES = { position: POSITIONS, style: STYLES, color: COLORS, range: RANG
 const isValid = (key: string, value: unknown) =>
   key in CHOICES
     ? CHOICES[key as keyof typeof CHOICES].some((choice) => choice.value === value)
-    : typeof value === "number" && value >= 0 && value <= 100;
+    : typeof value === "number" && value >= 0 && value <= (key === "hue" ? 360 : 100);
 
 const KEY = "visualizer";
 

@@ -1,7 +1,8 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { invoke } from "@tauri-apps/api/core";
-import { open, ask, message } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
+import { ask, tell } from "../store/dialogStore";
 import { editSong } from "../store/songEditStore";
 import { musicUpload } from "../components/modals/music_upload";
 import { playerStore } from "../store/playerStore";
@@ -87,9 +88,18 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
 
     const confirmed = await ask(
       deleteFilesOnRemove()
-        ? `Are you sure you want to delete "${track.title}"?\nIts file goes to the ${TRASH}.`
-        : `Remove "${track.title}" from your library?`,
-      { title: "Delete song", kind: "warning" },
+        ? {
+            title: `Delete "${track.title}"?`,
+            text: `It's removed from your library, and its file goes to the ${TRASH}.`,
+            confirm: "Delete",
+            isDanger: true,
+          }
+        : {
+            title: `Remove "${track.title}"?`,
+            text: "It's removed from your library. Its file stays where it is.",
+            confirm: "Remove",
+            isDanger: true,
+          },
     );
 
     if (!confirmed) return;
@@ -109,9 +119,9 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
         try {
           await invoke("delete_track_file", { srcFile: track.file_path });
         } catch (err) {
-          await message(
+          await tell(
+            "The file couldn't be deleted",
             `"${track.title}" isn't in your library anymore, but its file couldn't be moved to the ${TRASH}.\n\n${err}`,
-            { title: "Delete song", kind: "warning" },
           );
         }
       }
@@ -125,11 +135,13 @@ export function useLibrary(visibleTracks: () => Track[] = tracks) {
     setPlaylistContextMenu({ ...playlistContextMenu(), show: false });
     if (!playlist) return;
 
-    const confirm = await ask(
-      `Are you sure you want to delete "${playlist.name}"?\nThis cannot be undone.`,
-      { title: "Delete playlist", kind: "warning" },
-    );
-    if (confirm) {
+    const confirmed = await ask({
+      title: `Delete "${playlist.name}"?`,
+      text: "The playlist can't be brought back. Its songs stay in your library.",
+      confirm: "Delete",
+      isDanger: true,
+    });
+    if (confirmed) {
       try {
         await invoke("delete_playlist", { id: playlist.id });
         setPlaylists((prev) => prev.filter((p) => p.id !== playlist.id));

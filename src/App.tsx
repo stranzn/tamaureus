@@ -12,8 +12,11 @@ import {
 import { invoke } from "@tauri-apps/api/core";
 import RootLayout from "./layouts/root-layout";
 import TitleBar from "./components/title-bar";
+import MessageWindow from "./components/modals/message-window";
+import { tell } from "./store/dialogStore";
 import { queueStore } from "./store/queueStore";
 import { loadSettings } from "./store/settingsStore";
+import { askBeforeQuitting } from "./store/quitStore";
 import "./store/waveformStore"; // makes waveforms from the first song on, whatever page is open
 
 // --- Global State Context ---
@@ -48,6 +51,19 @@ const AppContent: Component = () => {
   const [isReady, setIsReady] = createSignal(false);
 
   onMount(async () => {
+    askBeforeQuitting();
+
+    // something that happened while the app was starting, see lib.rs
+    const notice = await invoke<{ title: string; text: string; is_fatal: boolean } | null>(
+      "startup_notice",
+    ).catch(() => null);
+    if (notice?.is_fatal) {
+      await tell(notice.title, notice.text, "Close Tamaureus");
+      void invoke("quit_now");
+      return;
+    }
+    if (notice) void tell(notice.title, notice.text);
+
     try {
       const dir = await invoke<string | null>("load_music_dir");
       setHasMusicDir(!!dir);
@@ -119,6 +135,7 @@ const AppContent: Component = () => {
           />
         </Router>
       </Show>
+      <MessageWindow />
     </div>
   );
 };

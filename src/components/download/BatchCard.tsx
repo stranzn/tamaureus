@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "../../store/dialogStore";
 import { CaretDown, X } from "../icons";
 import BatchSong from "./BatchSong";
 import ProgressBar, { iconButton, primaryButton, quietButton, smallButton } from "./shared";
@@ -69,10 +69,12 @@ export default function BatchCard(props: { batch: Batch }) {
 
   const remove = async () => {
     if (!ytdlpStore.isBatchFinished(batch().id)) {
-      const confirmed = await ask(
-        "Songs that aren't in your library yet are discarded. The ones you added stay.",
-        { title: `Stop "${batch().title}"?`, kind: "warning" },
-      );
+      const confirmed = await ask({
+        title: `Stop "${batch().title}"?`,
+        text: "Songs that aren't in your library yet are discarded. The ones you added stay.",
+        confirm: "Stop and discard",
+        isDanger: true,
+      });
       if (!confirmed) return;
     }
     ytdlpStore.removeBatch(batch().id);

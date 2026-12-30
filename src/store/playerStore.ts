@@ -1,8 +1,8 @@
 import { batch, createSignal, createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { message } from "@tauri-apps/plugin-dialog";
 import defaultCover from "../assets/default-cover.gif";
+import { tell } from "./dialogStore";
 import { coverUrl } from "../utils/image";
 
 // slider position (0-100) to signal strength (0-1). Hearing isn't linear: a quarter of the
@@ -32,17 +32,14 @@ const VOLUME_STEP = 5; // for a hotkey, of 100
 const NO_OUTPUT = "No audio output"; // same as in engine.rs
 
 function tellNoOutput() {
-  void message("Connect headphones or speakers, and press play again.", {
-    title: "There's nothing to play this on",
-    kind: "warning",
-  });
+  void tell(
+    "There's nothing to play this on",
+    "Connect headphones or speakers, and press play again.",
+  );
 }
 
 export function tellUnplayable(title: string) {
-  void message("Its file may have been moved, deleted or damaged.", {
-    title: `"${title}" can't be played`,
-    kind: "warning",
-  });
+  void tell(`"${title}" can't be played`, "Its file may have been moved, deleted or damaged.");
 }
 
 function createPlayerStore() {
