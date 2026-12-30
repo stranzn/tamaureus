@@ -27,7 +27,7 @@ export default function TrackList(props: Props) {
               onContextMenu={(e) => props.onContextMenu(e, track)}
               class={`flex items-center gap-3 w-full min-w-0 text-left px-2 py-1.5 rounded-lg cursor-pointer group transition-colors ${
                 props.currentPath() === track.file_path
-                  ? "bg-playing-soft"
+                  ? "bg-raised"
                   : "hover:bg-raised"
               }`}
             >

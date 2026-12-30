@@ -75,9 +75,9 @@ export default function PlaylistTrackList(props: Props) {
                     props.isEditing && props.dragIndex === index()
                       ? "opacity-40"
                       : props.dragOverIndex === index()
-                      ? "bg-accent-soft ring-1 ring-accent"
+                      ? "bg-raised ring-1 ring-accent"
                       : isActive()
-                      ? "bg-playing-soft"
+                      ? "bg-raised"
                       : "hover:bg-raised"
                   }`}
                 >

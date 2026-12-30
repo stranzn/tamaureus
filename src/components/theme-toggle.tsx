@@ -8,10 +8,11 @@ const THEME_OPTIONS = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
   { value: "midnight", label: "Midnight" },
+  { value: "black", label: "Black" },
 ] as const;
 
 // 2. TYPES
-// This creates a type: "system" | "light" | "dark" | "midnight"
+// This creates a type: "system" | "light" | "dark" | ...
 type ThemeValue = typeof THEME_OPTIONS[number]["value"];
 
 // Helper to extract just the theme values (excluding system) for cleanup

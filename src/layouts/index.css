@@ -265,6 +265,52 @@
   --row-filter: blur(10px) brightness(0.8) saturate(1.25);
 }
 
+/* ─── Black: true black and white, playing in clear blue ────────────────────── */
+.black {
+  color-scheme: dark;
+
+  --color-canvas:       #000000;
+  --color-panel:        #131316;
+  --color-raised:       #1c1c20;
+  --color-field:        #0c0c0e;
+  --color-art:          #242429;
+
+  --color-line:         #2c2c32;
+  --color-line-strong:  #73737d;
+
+  --color-ink:          #ececef;
+  --color-ink-muted:    #a2a2ab;
+
+  --color-accent:       #e8e8ec;
+  --color-accent-hover: #ffffff;
+  --color-accent-soft:  #232327;
+  --color-on-accent:    #101012;
+
+  --color-playing:      #7fb4e6;
+  --color-playing-soft: #121a21;
+  --color-on-playing:   #07131c;
+
+  --background-color-accent:       var(--color-accent);
+  --background-color-accent-hover: var(--color-accent-hover);
+  --background-color-playing:      var(--color-playing);
+
+  --color-success:      #a5d6a0;
+  --color-warning:      #f0be52;
+  --color-danger:       #f5838a;
+  --color-danger-soft:  #391a1f;
+  --color-on-status:    #1c0a0e;
+
+  --color-cover-tint:    var(--color-overlay);
+  --color-on-cover-tint: var(--color-on-overlay);
+
+  --color-logo:          transparent;
+
+  --cover-shadow: 0 20px 48px -12px rgb(0 0 0 / 0.8);
+  --art-filter: blur(5px) brightness(0.6) saturate(1.25);
+  --art-opacity: 0.45;
+  --row-filter: blur(10px) brightness(0.8) saturate(1.25);
+}
+
 /* ─── What the browser draws itself ──────────────────────────────────────── */
 @layer base {
   /* scrollbars in the queue, dropdown lists, checkboxes... */

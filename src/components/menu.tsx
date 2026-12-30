@@ -19,6 +19,8 @@ const links = [
 // Menu items stick out to the right like tabs: up to the menu's edge (w-29) on hover, 12px past it
 // when selected. At rest their right side sits 8px inside that edge.
 // Goes on an element inside a "group" link. Colours follow "selected" right away, "out" slides
+// The selected one is filled halfway between the page and a text field. Not see-through, as the
+// line of the page is behind it
 const tileClass = (selected: boolean, out: boolean) =>
   `rounded-r-lg border transition-[translate] duration-200 ease-out motion-reduce:transition-none
     group-focus-visible:outline-2 group-focus-visible:-outline-offset-4
@@ -26,7 +28,7 @@ const tileClass = (selected: boolean, out: boolean) =>
     ${out ? "translate-x-5" : "translate-x-0 group-hover:translate-x-2"}
     ${
       selected
-        ? "bg-accent-soft border-selected"
+        ? "bg-[color-mix(in_oklab,var(--color-canvas),var(--color-field))] border-selected"
         : `bg-canvas group-hover:bg-raised
            border-line group-hover:border-line-strong`
     }`;

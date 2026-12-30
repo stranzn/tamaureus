@@ -58,7 +58,7 @@ export default function Library() {
   const toggleBtnClass = (mode: "grid" | "list") =>
     `flex items-center justify-center w-7 h-7 rounded-md transition-colors ${
       viewMode() === mode
-        ? "bg-accent-soft text-accent"
+        ? "bg-raised text-accent"
         : "text-ink-muted hover:text-ink hover:bg-raised"
     }`;
 
