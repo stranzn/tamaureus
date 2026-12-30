@@ -6,8 +6,6 @@ use std::path::Path;
 
 use crate::models::ExtractedTrack;
 
-pub(crate) const DEFAULT_COVER: &[u8] = include_bytes!("../../../public/default-cover.png");
-
 // (the credit as written, the separate names if the file lists several)
 fn read_artists(tag: &Tag, key: &ItemKey) -> (String, Vec<String>) {
     let values = |key: &ItemKey| -> Vec<String> {
@@ -120,8 +118,7 @@ pub fn extract_track_metadata(path: &str) -> Result<ExtractedTrack, String> {
         let base64 = general_purpose::STANDARD.encode(&pic.data());
         (Some(base64), mime)
     } else {
-        let base64 = general_purpose::STANDARD.encode(DEFAULT_COVER);
-        (Some(base64), Some("image/png".to_string()))
+        (None, None)
     };
 
     Ok(ExtractedTrack {

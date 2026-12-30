@@ -25,7 +25,7 @@ use tokio::sync::oneshot;
 
 use crate::models::{AppState, ExtractedTrack, Track};
 use crate::user_config::read_settings;
-use crate::utils::tag_reader::{year_in, DEFAULT_COVER};
+use crate::utils::tag_reader::year_in;
 use crate::utils::tag_writer::write_tags;
 use crate::utils::ytdlp_controller::{hidden_command, resolve_tool, Tool};
 
@@ -425,10 +425,6 @@ fn read_file_details(path: &Path) -> (Option<(String, String)>, Option<i64>) {
     (picture, duration)
 }
 
-fn default_cover() -> (String, String) {
-    (general_purpose::STANDARD.encode(DEFAULT_COVER), "image/png".to_string())
-}
-
 // ---- yt-dlp invocation ----
 
 fn validate_job_id(job_id: &str) -> Result<(), String> {
@@ -772,7 +768,7 @@ pub async fn download_song(
         .or(file_duration)
         .unwrap_or(0);
 
-    let (thumbnail_base64, thumbnail_mime) = picture.unwrap_or_else(default_cover);
+    let (thumbnail_base64, thumbnail_mime) = picture.unzip();
 
     Ok(ExtractedTrack {
         file_path: staged_path.to_string_lossy().to_string(),
@@ -791,8 +787,8 @@ pub async fn download_song(
         duration_ms,
         file_format: ext.to_string(),
         file_size,
-        thumbnail_base64: Some(thumbnail_base64),
-        thumbnail_mime: Some(thumbnail_mime),
+        thumbnail_base64,
+        thumbnail_mime,
     })
 }
 
@@ -917,8 +913,8 @@ pub struct PendingFile {
     job_id: String,
     file_path: String,
     // not in the list, as it's large and in the file anyway
-    thumbnail_base64: String,
-    thumbnail_mime: String,
+    thumbnail_base64: Option<String>,
+    thumbnail_mime: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -935,7 +931,7 @@ fn pending_files(dir: &Path, list: &str) -> Vec<PendingFile> {
             let path = entry.path();
             let job_id = job_of(&path).filter(|id| list.contains(id))?.to_string();
             let (picture, _) = read_file_details(&path);
-            let (thumbnail_base64, thumbnail_mime) = picture.unwrap_or_else(default_cover);
+            let (thumbnail_base64, thumbnail_mime) = picture.unzip();
             let file_path = path.to_string_lossy().to_string();
             Some(PendingFile { job_id, file_path, thumbnail_base64, thumbnail_mime })
         })
@@ -1190,7 +1186,7 @@ mod tests {
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].job_id, "listed-1");
         assert_eq!(files[0].file_path, dir.join("listed-1.mp3").to_string_lossy());
-        assert_eq!(files[0].thumbnail_mime, "image/png"); // the default one
+        assert_eq!(files[0].thumbnail_base64, None);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

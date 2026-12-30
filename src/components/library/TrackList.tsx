@@ -3,6 +3,7 @@ import { PlayFill, PauseFill } from "../icons";
 import type { Track } from "../../types/library";
 import { formatDuration } from "../../utils/format";
 import { coverUrl } from "../../utils/image";
+import NoCover from "../no-cover";
 
 interface Props {
   tracks: Track[];
@@ -39,11 +40,7 @@ export default function TrackList(props: Props) {
                     class="w-full h-full object-cover"
                   />
                 ) : (
-                  <div class="w-full h-full flex items-center justify-center">
-                    <span class="text-sm font-bold text-ink opacity-20 select-none">
-                      {track.title ? track.title.charAt(0).toUpperCase() : "?"}
-                    </span>
-                  </div>
+                  <NoCover />
                 )}
                 <div class={`absolute inset-0 flex items-center justify-center bg-overlay transition-opacity ${
                   props.currentPath() === track.file_path

@@ -10,7 +10,8 @@ import Volume from "./player_components/volume";
 import PopoutMenu from "./popout-menu";
 import PopoutQueueList from "./popout-queue";
 import PopoutSettings from "./popout-settings";
-import defaultCover from "../assets/default-cover.gif";
+import uma from "../assets/default-cover.gif";
+import NoCover from "./no-cover";
 import { blurredCover, showQueue } from "../store/popoutSettings";
 import { onSpace } from "../utils/keyboard";
 import { isLinux, isMac } from "../utils/platform";
@@ -120,7 +121,7 @@ export default function PopoutPlayer() {
   const [state, setState] = createStore<PopoutState>({
     title: "Nothing playing",
     artist: "",
-    cover: defaultCover,
+    cover: uma,
     isPlaying: false,
     time: 0,
     duration: 0,
@@ -258,16 +259,19 @@ export default function PopoutPlayer() {
             "size-[min(calc(100vh-1.5rem),30cqw)] shrink-0": !isLarge(),
           }}
         >
-          <img
-            src={state.cover}
-            alt=""
-            draggable={false}
-            class="rounded-lg bg-canvas object-cover shadow-cover"
+          <div
+            class="overflow-hidden rounded-lg bg-canvas shadow-cover"
             classList={{
               "size-[min(100cqw-2rem,100cqh)]": isLarge(),
               "size-full": !isLarge(),
             }}
-          />
+          >
+            <Show when={state.cover} fallback={<NoCover />}>
+              {(src) => (
+                <img src={src()} alt="" draggable={false} class="size-full object-cover" />
+              )}
+            </Show>
+          </div>
         </div>
 
         <Show

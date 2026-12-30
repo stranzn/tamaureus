@@ -4,7 +4,7 @@ import SidePanel from "./side-panel";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 import { formatDuration } from "../utils/format";
 import { onActivate } from "../utils/keyboard";
-import defaultCover from "../assets/default-cover.gif";
+import NoCover from "./no-cover";
 import { coverUrl } from "../utils/image";
 
 const headerButton = "p-1.5 rounded-md hover:bg-raised transition-colors";
@@ -286,12 +286,16 @@ function TrackRow(props: {
       </Show>
 
       <div class="relative size-9 shrink-0 rounded-md overflow-hidden">
-        <img
-          src={cover() ?? defaultCover}
-          alt=""
-          draggable={false} // drags the whole card instead of only the picture
-          class="size-full object-cover"
-        />
+        <Show when={cover()} fallback={<NoCover />}>
+          {(src) => (
+            <img
+              src={src()}
+              alt=""
+              draggable={false} // drags the whole card instead of only the picture
+              class="size-full object-cover"
+            />
+          )}
+        </Show>
         <Show when={props.draggable}>
           <div
             class="absolute inset-0 flex items-center justify-center bg-overlay text-on-overlay

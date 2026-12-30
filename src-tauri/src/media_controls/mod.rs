@@ -21,8 +21,9 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::models::AppState;
 use crate::playback_queue::RepeatMode;
-use crate::utils::tag_reader::DEFAULT_COVER;
 
+// for songs without one
+const NO_COVER: &[u8] = include_bytes!("../../../public/default-cover.png");
 // Windows doesn't count along
 const REFRESH: Duration = Duration::from_secs(5);
 // what's further from where it should be was a jump
@@ -224,7 +225,7 @@ pub async fn set_now_playing(
         let Some(shown) = shown.as_mut() else { return };
 
         let (cover, mime) = match cover {
-            None if cfg!(windows) => (Some(DEFAULT_COVER.to_vec()), Some("image/png".to_string())),
+            None if cfg!(windows) => (Some(NO_COVER.to_vec()), Some("image/png".to_string())),
             cover => (cover, mime),
         };
         let cover = cover.and_then(|data| {

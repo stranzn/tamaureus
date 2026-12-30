@@ -1,5 +1,5 @@
 import { Show } from "solid-js";
-import { VinylRecord } from "../icons";
+import NoCover from "../no-cover";
 import type { Album } from "../../types/library";
 import { coverUrl } from "../../utils/image";
 
@@ -9,11 +9,7 @@ export default function AlbumCover(props: { album: Album; class?: string }) {
     <div class={`overflow-hidden ${props.class ?? ""}`}>
       <Show
         when={coverUrl(props.album.cover)}
-        fallback={
-          <div class="w-full h-full flex items-center justify-center bg-art">
-            <VinylRecord size={32} class="text-ink-muted" />
-          </div>
-        }
+        fallback={<NoCover />}
       >
         {(src) => (
           <img

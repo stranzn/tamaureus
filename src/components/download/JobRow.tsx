@@ -80,7 +80,6 @@ export default function JobRow(props: { job: DownloadJob; onReview: (id: string)
                   ? imageUrl(track().thumbnail_base64!, track().thumbnail_mime)
                   : null
               }
-              title={track().title}
             />
           )}
         </Show>

@@ -6,7 +6,7 @@
 export interface PopoutState {
   title: string;
   artist: string;
-  cover: string;
+  cover: string | null;
   isPlaying: boolean;
   time: number; // seconds
   duration: number;

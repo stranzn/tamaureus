@@ -51,10 +51,7 @@ export default function SearchBar() {
       ...songs.slice(0, MAX_SONGS).map((track, i) => ({
         heading: i === 0 ? "Songs" : undefined,
         cover: () => (
-          <ThumbCell
-            src={coverUrl(track.cover)}
-            title={track.title}
-          />
+          <ThumbCell src={coverUrl(track.cover)} />
         ),
         title: track.title || "Unknown Title",
         subtitle: track.artist_name || "Unknown Artist",

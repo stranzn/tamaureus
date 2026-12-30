@@ -2,6 +2,7 @@ import { For } from "solid-js";
 import { PlayFill, PauseFill } from "../icons";
 import type { Track } from "../../types/library";
 import { coverUrl } from "../../utils/image";
+import NoCover from "../no-cover";
 
 interface Props {
   tracks: Track[];
@@ -35,11 +36,7 @@ export default function TrackGrid(props: Props) {
                   class="w-full h-full object-cover"
                 />
               ) : (
-                <div class="w-full h-full flex items-center justify-center bg-art">
-                  <span class="text-3xl text-ink opacity-20 font-bold select-none">
-                    {track.title ? track.title.charAt(0).toUpperCase() : "?"}
-                  </span>
-                </div>
+                <NoCover />
               )}
               <div class={`absolute inset-0 flex items-center justify-center transition-opacity ${
                 props.currentPath() === track.file_path

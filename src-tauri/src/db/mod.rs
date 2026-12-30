@@ -1018,6 +1018,29 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_note_that_was_saved_as_a_cover_is_removed() {
+        let lib = test_library().await;
+        for title in ["With a cover", "Without"] {
+            let mut s = song(title, "A");
+            s.thumbnail_base64 = Some(STANDARD.encode(title));
+            lib.add_track(s).await.unwrap();
+        }
+        sqlx::query("UPDATE artworks SET hash = ? WHERE data = ?")
+            .bind("ab5dfdab60a6e47c4a97bcabb3f1964dd243f59f9836b5e40cbd15ab4466ed49")
+            .bind(b"Without".as_slice())
+            .execute(&lib.db).await.unwrap();
+
+        let migration = include_str!("../../migrations/007_missing_covers.sql");
+        sqlx::raw_sql(migration).execute(&lib.db).await.unwrap();
+
+        let tracks = lib.get_tracks_with_names().await.unwrap();
+        let has_cover = |title: &str| tracks.iter().find(|t| t.title == title).unwrap().cover.is_some();
+        assert!(has_cover("With a cover"));
+        assert!(!has_cover("Without"));
+        assert_eq!(count(&lib, "artworks").await, 1);
+    }
+
+    #[tokio::test]
     async fn finds_songs_with_the_same_name() {
         let lib = test_library().await;
         let id = lib.add_track(song("Song", "A feat. B")).await.unwrap();

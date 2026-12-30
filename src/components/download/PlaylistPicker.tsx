@@ -119,7 +119,6 @@ export default function PlaylistPicker(props: { listing: Listing }) {
                 <SongCover
                   src={listing().thumbnail}
                   class="aspect-square w-full rounded-lg"
-                  iconSize={32}
                 />
                 <h2 class="mt-5 text-xl font-semibold leading-snug text-ink wrap-anywhere">
                   {listing().title}

@@ -298,22 +298,23 @@ type SongDetails = ReturnType<typeof createSongDetails>;
 
 const songCount = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
 
+// the same in every place where a song is added or edited
 export function SongFieldsForm(props: { details: SongDetails }) {
   const details = props.details;
+  const [isTypingYear, setIsTypingYear] = createSignal(false);
+
   return (
-    <div class="space-y-5">
-      <div class="space-y-1">
-        <label class="text-xs text-ink font-semibold">Title</label>
+    <div class="@container space-y-5">
+      <Field label="Title">
         <WrappingInput
           label="Title"
           value={details.title()}
           onInput={details.changeTitle}
           placeholder="Title"
         />
-      </div>
+      </Field>
 
-      <div class="space-y-1">
-        <label class="text-xs text-ink font-semibold">Artist</label>
+      <Field label="Artist">
         <ArtistInput
           artists={details.artists()}
           draft={details.artistDraft()}
@@ -322,48 +323,69 @@ export function SongFieldsForm(props: { details: SongDetails }) {
           onRemove={details.removeArtist}
           onSplit={details.splitArtist}
         />
-      </div>
+      </Field>
 
-      <div class="space-y-2">
-        <div class="space-y-1">
-          <label class="text-xs text-ink font-semibold">Album</label>
+      {/* The album and its year next to each other, and what there is to say about them below.
+          Without the room for that, each has its own below it */}
+      <div class="grid grid-cols-1 items-start gap-x-3 gap-y-2 @xs:grid-cols-[minmax(0,1fr)_7rem]">
+        <Field label="Album">
           <AlbumInput
             value={details.album()}
             onInput={details.changeAlbum}
             onPick={details.pickAlbum}
           />
+        </Field>
+        <div class="order-2 mt-3 @xs:order-none @xs:mt-0">
+          <Field label="Release year">
+            <input
+              type="text"
+              inputmode="numeric"
+              aria-label="Release year"
+              value={details.yearText()}
+              onInput={(e) => {
+                details.changeYear(e.currentTarget.value);
+                e.currentTarget.value = details.yearText(); // without what isn't a number
+              }}
+              onFocus={() => setIsTypingYear(true)}
+              onBlur={() => setIsTypingYear(false)}
+              placeholder="Unknown"
+              class={`${textField} block w-28 px-4 py-3 text-sm tabular-nums`}
+            />
+          </Field>
         </div>
-        <AlbumMatchInfo details={details} />
+        <div class="order-1 space-y-2 empty:hidden @xs:order-none @xs:col-span-2">
+          <AlbumMatchInfo details={details} />
+        </div>
+        <div class="order-3 space-y-1 empty:hidden @xs:order-none @xs:col-span-2">
+          <YearInfo details={details} isTyping={isTypingYear()} />
+        </div>
       </div>
-
-      <YearField details={details} />
     </div>
   );
 }
 
-function YearField(props: { details: SongDetails }) {
-  const details = props.details;
-  const [isTyping, setIsTyping] = createSignal(false);
-
+// not a <label>: the artists are more than one field. Each field has its name as aria-label
+function Field(props: { label: string; children: JSX.Element }) {
+  let box!: HTMLDivElement;
   return (
-    <div class="space-y-1">
-      <label class="block space-y-1">
-        <span class="block text-xs text-ink font-semibold">Release year</span>
-        <input
-          type="text"
-          inputmode="numeric"
-          value={details.yearText()}
-          onInput={(e) => {
-            details.changeYear(e.currentTarget.value);
-            e.currentTarget.value = details.yearText(); // without what isn't a number
-          }}
-          onFocus={() => setIsTyping(true)}
-          onBlur={() => setIsTyping(false)}
-          placeholder="Unknown"
-          class={`${textField} block w-28 px-4 py-3 text-sm tabular-nums`}
-        />
-      </label>
-      <Show when={!isTyping() && details.yearProblem()}>
+    <div ref={box}>
+      <p
+        class="mb-1.5 text-xs font-semibold text-ink"
+        aria-hidden="true"
+        onClick={() => box.querySelector<HTMLElement>("input, textarea")?.focus()}
+      >
+        {props.label}
+      </p>
+      {props.children}
+    </div>
+  );
+}
+
+function YearInfo(props: { details: SongDetails; isTyping: boolean }) {
+  const details = props.details;
+  return (
+    <>
+      <Show when={!props.isTyping && details.yearProblem()}>
         <p class="text-xs text-danger">{details.yearProblem()}</p>
       </Show>
       <Show when={!details.yearText() && details.uploadYear()}>
@@ -380,7 +402,7 @@ function YearField(props: { details: SongDetails }) {
           </p>
         )}
       </Show>
-    </div>
+    </>
   );
 }
 

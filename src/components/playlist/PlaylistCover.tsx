@@ -1,49 +1,40 @@
 import { For, Show } from "solid-js";
-import { MusicNote } from "../icons";
+import NoCover from "../no-cover";
 import { coverUrl } from "../../utils/image";
 
 interface Props {
   coverUrl: string | null;
-  covers: string[]; // of its songs, the first 4 are shown
+  covers: string[]; // the first ones of its songs
   class?: string;
 }
 
+// its own cover, otherwise four of its songs. With less than four, only the first one, as
+// there would be empty places
 export default function PlaylistCover(props: Props) {
-  // Always build exactly 4 slots, fill with covers then null for empties
-  const slots = () => {
-    const filled: (string | null)[] = props.covers.slice(0, 4);
-    while (filled.length < 4) filled.push(null);
-    return filled;
-  };
+  const single = () =>
+    props.coverUrl ?? (props.covers.length < 4 ? coverUrl(props.covers[0]) : null);
 
   return (
     <div class={`overflow-hidden ${props.class ?? ""}`}>
-      {/* Custom uploaded cover always wins */}
       <Show
-        when={props.coverUrl}
+        when={single()}
         fallback={
-          <div class="grid grid-cols-2 grid-rows-2 w-full h-full">
-            <For each={slots()}>
-              {(cover) => (
-                <div class="w-full h-full overflow-hidden">
-                  {cover ? (
-                    <img
-                      src={coverUrl(cover)!}
-                      loading="lazy"
-                      class="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div class="w-full h-full flex items-center justify-center bg-art border border-line">
-                      <MusicNote size={16} class="text-ink-muted" />
-                    </div>
-                  )}
-                </div>
-              )}
-            </For>
-          </div>
+          <Show when={props.covers.length > 0} fallback={<NoCover />}>
+            <div class="grid h-full w-full grid-cols-2 grid-rows-2">
+              <For each={props.covers.slice(0, 4)}>
+                {(cover) => (
+                  <img
+                    src={coverUrl(cover)!}
+                    loading="lazy"
+                    class="h-full w-full min-h-0 object-cover"
+                  />
+                )}
+              </For>
+            </div>
+          </Show>
         }
       >
-        {(url) => <img src={url()} class="w-full h-full object-cover" />}
+        {(url) => <img src={url()} loading="lazy" class="w-full h-full object-cover" />}
       </Show>
     </div>
   );

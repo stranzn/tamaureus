@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { DotsSixVertical, X, MusicNote, PlayFill, PauseFill } from "../icons";
+import { DotsSixVertical, X, PlayFill, PauseFill } from "../icons";
 import ThumbCell from "./ThumbCell";
 import { formatDuration } from "../../utils/format";
 import { coverUrl } from "../../utils/image";
@@ -35,7 +35,6 @@ export default function PlaylistTrackList(props: Props) {
         when={props.tracks.length > 0}
         fallback={
           <div class="flex-1 flex flex-col items-center justify-center text-center">
-            <MusicNote size={32} class="text-line-strong mb-3" />
             <p class="text-sm text-ink-muted">No songs yet</p>
             <Show when={props.isEditing}>
               <p class="text-xs text-ink-muted mt-1">Add from your library →</p>
@@ -115,10 +114,7 @@ export default function PlaylistTrackList(props: Props) {
                     </Show>
                   </div>
 
-                  <ThumbCell
-                    src={coverUrl(track.cover)}
-                    title={track.title}
-                  />
+                  <ThumbCell src={coverUrl(track.cover)} />
 
                   <div class="flex-1 min-w-0">
                     <p class={`text-sm font-medium truncate ${

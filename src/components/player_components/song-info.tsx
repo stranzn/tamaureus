@@ -1,7 +1,8 @@
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, onCleanup, onMount, Show } from "solid-js";
+import NoCover from "../no-cover";
 
 interface SongInfoProps {
-  cover: string;
+  cover: string | null;
   title: string;
   artist: string;
 }
@@ -66,7 +67,11 @@ export function ScrollingTitle(props: { text: string }) {
 export default function SongInfo(props: SongInfoProps) {
   return (
     <div class="grid grid-cols-[auto_1fr] items-center gap-3 w-full">
-      <img src={props.cover} alt="" class="size-14 rounded-md shadow-sm object-cover" />
+      <div class="size-14 shrink-0 overflow-hidden rounded-md shadow-sm">
+        <Show when={props.cover} fallback={<NoCover />}>
+          {(src) => <img src={src()} alt="" class="size-full object-cover" />}
+        </Show>
+      </div>
       <div class="min-w-0">
         <ScrollingTitle text={props.title} />
         <p class="text-xs truncate cursor-default text-ink-muted">{props.artist}</p>

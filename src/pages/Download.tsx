@@ -338,14 +338,14 @@ export default function DownloadPage() {
                   disabled={!ytdlpStore.isReady()}
                   class="flex-1 min-w-0 rounded-l-lg bg-transparent px-3 text-sm text-ink focus:outline-none"
                 />
-                <div class="relative my-2 shrink-0 border-l border-line">
+                <div class="relative my-2 shrink-0 border-l border-line px-1">
                   <select
                     aria-label="Format"
                     title="Format"
                     value={ytdlpStore.format()}
                     onChange={(e) => ytdlpStore.setFormat(e.currentTarget.value as DownloadFormat)}
                     disabled={!ytdlpStore.isReady()}
-                    class="block appearance-none cursor-pointer h-full py-0 pl-3 pr-8 rounded-md bg-field text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default"
+                    class="block appearance-none cursor-pointer h-full py-0 pl-2 pr-7 rounded-md bg-field text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-default"
                   >
                     <For each={DOWNLOAD_FORMATS}>
                       {(f) => <option value={f.value}>{f.label}</option>}

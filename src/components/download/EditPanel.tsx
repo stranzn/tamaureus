@@ -60,7 +60,6 @@ export default function EditPanel(props: { job: DownloadJob }) {
                 : job().thumbnail
             }
             class="size-24 rounded-lg"
-            iconSize={24}
           />
           <div class="text-xs text-ink-muted tabular-nums">
             <p>

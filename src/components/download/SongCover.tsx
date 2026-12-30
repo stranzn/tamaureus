@@ -1,8 +1,8 @@
 import { createSignal, Show } from "solid-js";
-import { MusicNote } from "../icons";
+import NoCover from "../no-cover";
 
-// a cover from the internet, or a note when there's none or it doesn't load
-export default function SongCover(props: { src: string | null; class: string; iconSize?: number }) {
+// a cover from the internet, or the default one when there's none or it doesn't load
+export default function SongCover(props: { src: string | null; class: string }) {
   const [failed, setFailed] = createSignal<string | null>(null);
   const src = () => (props.src !== failed() ? props.src : null);
 
@@ -10,11 +10,7 @@ export default function SongCover(props: { src: string | null; class: string; ic
     <div class={`${props.class} shrink-0 overflow-hidden bg-art`}>
       <Show
         when={src()}
-        fallback={
-          <div class="flex size-full items-center justify-center text-ink-muted">
-            <MusicNote size={props.iconSize ?? 16} />
-          </div>
-        }
+        fallback={<NoCover />}
       >
         {(src) => (
           <img

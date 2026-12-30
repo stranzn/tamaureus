@@ -1,7 +1,7 @@
 import { onCleanup, Show, type JSX, type ParentProps } from "solid-js";
 import { Portal } from "solid-js/web";
 import ArtBackdrop from "../art-backdrop";
-import { MusicNote } from "../icons";
+import NoCover from "../no-cover";
 import { useDialog } from "../../store/dialogStore";
 import { formatDuration, formatFileSize } from "../../utils/format";
 
@@ -45,7 +45,7 @@ export default function SongWindow(props: Props) {
           aria-label={props.title}
           class="w-full max-w-3xl max-h-full overflow-y-auto rounded-xl
             bg-canvas text-ink shadow-2xl border border-line
-            md:grid md:grid-cols-[280px_minmax(0,1fr)]
+            md:grid md:grid-cols-[320px_minmax(0,1fr)]
             transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none
             starting:opacity-0 starting:translate-y-2"
         >
@@ -55,11 +55,7 @@ export default function SongWindow(props: Props) {
             <div class="relative aspect-square w-full overflow-hidden rounded-lg bg-art shadow-cover">
               <Show
                 when={props.cover}
-                fallback={
-                  <div class="flex h-full items-center justify-center text-ink-muted">
-                    <MusicNote size={32} />
-                  </div>
-                }
+                fallback={<NoCover />}
               >
                 {(src) => <img src={src()} alt="" class="h-full w-full object-cover" />}
               </Show>
@@ -81,15 +77,15 @@ export default function SongWindow(props: Props) {
             </div>
           </div>
 
-          <div class="flex flex-col justify-between p-6 md:p-8 relative">
+          <div class="flex flex-col justify-between p-6 relative">
             <div class="space-y-5">
-              <h2 class="text-xl font-semibold text-ink mb-6">{props.title}</h2>
+              <h2 class="text-xl font-semibold text-ink">{props.title}</h2>
               {props.children}
             </div>
 
             <div>
               {props.message}
-              <div class="mt-10 flex justify-end gap-3">{props.buttons}</div>
+              <div class="mt-6 flex justify-end gap-3">{props.buttons}</div>
             </div>
           </div>
         </div>

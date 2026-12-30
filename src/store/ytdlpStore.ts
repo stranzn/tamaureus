@@ -1087,8 +1087,8 @@ async function restoreList(): Promise<void> {
       files: {
         job_id: string;
         file_path: string;
-        thumbnail_base64: string;
-        thumbnail_mime: string;
+        thumbnail_base64: string | null;
+        thumbnail_mime: string | null;
       }[];
     }>("load_downloads");
     const saved: { jobs: DownloadJob[]; batches: Batch[] } = list

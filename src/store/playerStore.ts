@@ -1,7 +1,7 @@
 import { batch, createSignal, createEffect, createMemo, createRoot, on, onCleanup } from "solid-js";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import defaultCover from "../assets/default-cover.gif";
+import uma from "../assets/default-cover.gif";
 import { tell } from "./dialogStore";
 import { coverUrl } from "../utils/image";
 
@@ -62,7 +62,8 @@ function createPlayerStore() {
 
   const [songTitle, setSongTitle] = createSignal("Nothing playing");
   const [artistName, setArtistName] = createSignal("");
-  const [albumCover, setAlbumCover] = createSignal(defaultCover);
+  // null = the song has none, see NoCover. Uma is only there while nothing is playing
+  const [albumCover, setAlbumCover] = createSignal<string | null>(uma);
   const [edits, setEdits] = createSignal(0); // how often the details of the song were edited
 
   // Goes up with every load and seek, here and in the backend, so late updates from before
@@ -242,7 +243,7 @@ function createPlayerStore() {
         setSongTitle(title || "Unknown");
         setArtistName(artist || "");
         setDuration(loaded.duration);
-        setAlbumCover(coverUrl(cover) ?? defaultCover);
+        setAlbumCover(coverUrl(cover));
         setCurrentTime(0);
         // otherwise it already shows what the user pressed while this was loading
         if (request === requests) setIsPlaying(loaded.playing);
@@ -268,7 +269,7 @@ function createPlayerStore() {
       setCurrentPath(null);
       setSongTitle("Nothing playing");
       setArtistName("");
-      setAlbumCover(defaultCover);
+      setAlbumCover(uma);
       setDuration(0);
       setCurrentTime(0);
       setIsPlaying(false);
@@ -280,7 +281,7 @@ function createPlayerStore() {
     batch(() => {
       setSongTitle(title);
       setArtistName(artist);
-      setAlbumCover(coverUrl(cover) ?? defaultCover);
+      setAlbumCover(coverUrl(cover));
       setEdits((n) => n + 1);
     });
 

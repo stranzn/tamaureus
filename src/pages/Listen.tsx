@@ -13,7 +13,7 @@ import { playerStore } from "../store/playerStore";
 import { queueStore, type QueueTrack } from "../store/queueStore";
 import { visualizer } from "../store/visualizerStore";
 import type { TrackDetails } from "../types/library";
-import defaultCover from "../assets/default-cover.gif";
+import NoCover from "../components/no-cover";
 import { coverUrl } from "../utils/image";
 
 const STACK_BELOW = 540; // px: narrower than this, the details go below the cover
@@ -27,7 +27,7 @@ export default function Listen() {
   trackFocusMode();
 
   let page!: HTMLDivElement;
-  let coverImage: HTMLImageElement | undefined;
+  let coverImage: HTMLDivElement | undefined;
   let details: HTMLDivElement | undefined;
   // from the page and not the window, as the menu and the queue take up a part of it
   const [stacked, setStacked] = createSignal(false);
@@ -67,14 +67,22 @@ export default function Listen() {
               }}
               style={{ "--cover": "clamp(200px, min(62cqh, 38cqw), 540px)" }}
             >
-              <img
+              <div
                 ref={coverImage}
-                src={cover() ?? defaultCover}
-                alt={`Cover of ${track().album_title ?? track().title}`}
-                class="size-(--cover) shrink-0 rounded-lg bg-canvas object-cover shadow-cover transition-[filter]
-                  duration-500 motion-reduce:transition-none"
+                class="size-(--cover) shrink-0 overflow-hidden rounded-lg bg-canvas shadow-cover
+                  transition-[filter] duration-500 motion-reduce:transition-none"
                 classList={{ "brightness-75 saturate-50": !isPlaying() }}
-              />
+              >
+                <Show when={cover()} fallback={<NoCover />}>
+                  {(src) => (
+                    <img
+                      src={src()}
+                      alt={`Cover of ${track().album_title ?? track().title}`}
+                      class="size-full object-cover"
+                    />
+                  )}
+                </Show>
+              </div>
 
               <div
                 ref={details}

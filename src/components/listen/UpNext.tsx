@@ -2,7 +2,7 @@ import { For, Show, createSignal, onCleanup, onMount } from "solid-js";
 import { PlayFill } from "../icons";
 import { queueStore, type QueueTrack } from "../../store/queueStore";
 import { formatDuration } from "../../utils/format";
-import defaultCover from "../../assets/default-cover.gif";
+import NoCover from "../no-cover";
 import { coverUrl } from "../../utils/image";
 
 const ROW_HEIGHT = 52; // h-13
@@ -51,7 +51,7 @@ export default function UpNext(props: { stacked: boolean }) {
 }
 
 function UpNextRow(props: { track: QueueTrack; onPlay: () => void }) {
-  const cover = () => coverUrl(props.track.cover) ?? defaultCover;
+  const cover = () => coverUrl(props.track.cover);
 
   return (
     <button
@@ -62,7 +62,9 @@ function UpNextRow(props: { track: QueueTrack; onPlay: () => void }) {
         transition-colors hover:bg-ink/10"
     >
       <span class="relative size-10 shrink-0 overflow-hidden rounded-md">
-        <img src={cover()} alt="" class="size-full object-cover" />
+        <Show when={cover()} fallback={<NoCover />}>
+          {(src) => <img src={src()} alt="" class="size-full object-cover" />}
+        </Show>
         <span
           class="absolute inset-0 flex items-center justify-center bg-overlay text-on-overlay opacity-0
             transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100"
