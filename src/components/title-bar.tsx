@@ -1,6 +1,9 @@
-import { createSignal, onMount, onCleanup, Show, type ParentProps } from "solid-js";
+import { createEffect, createSignal, onMount, onCleanup, Show, type ParentProps } from "solid-js";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { hasDialog } from "../store/dialogStore";
+import { focusMode } from "../store/focusStore";
+import { isFullscreen, toggleFullscreen } from "../store/fullscreenStore";
 import { isMac } from "../utils/platform";
 import appIcon from "../../src-tauri/icons/64x64.png";
 
@@ -23,6 +26,13 @@ export default function TitleBar(props: ParentProps) {
       const unlisten = appWindow.onResized(syncMaximized);
       onCleanup(() => void unlisten.then((stop) => stop()));
     });
+  } else {
+    // the buttons of the system don't slide away with the bar
+    createEffect(() => {
+      invoke("show_window_buttons", { visible: !focusMode() }).catch((e) =>
+        console.error("Showing or hiding the window buttons failed:", e),
+      );
+    });
   }
 
   return (
@@ -32,7 +42,8 @@ export default function TitleBar(props: ParentProps) {
         bg-canvas select-none"
     >
       {/* 1. Dedicated Drag Region spanning the background */}
-      <div data-tauri-drag-region class="absolute inset-0" />
+      {/* not in fullscreen: a window that fills the screen shouldn't move */}
+      <div data-tauri-drag-region={isFullscreen() ? "false" : ""} class="absolute inset-0" />
 
       {/* App name. The box stays on macOS, it keeps the search in the middle */}
       <div class="pointer-events-none flex items-center gap-2 pl-3">
@@ -71,11 +82,11 @@ export default function TitleBar(props: ParentProps) {
 
           <button
             class={`${windowButton} hover:bg-raised hover:text-ink`}
-            onClick={() => appWindow.toggleMaximize()}
-            title={isMaximized() ? "Restore" : "Maximize"}
+            onClick={() => (isFullscreen() ? toggleFullscreen() : appWindow.toggleMaximize())}
+            title={isFullscreen() ? "Exit fullscreen" : isMaximized() ? "Restore" : "Maximize"}
           >
             <Show
-              when={isMaximized()}
+              when={isFullscreen() || isMaximized()}
               fallback={
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                   <rect x=".5" y=".5" width="9" height="9" rx=".5" stroke="currentColor" stroke-width="1.2" />

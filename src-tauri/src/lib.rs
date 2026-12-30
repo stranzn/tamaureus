@@ -1,5 +1,7 @@
 mod covers;
 mod db;
+#[cfg(windows)]
+mod fullscreen_gap;
 mod hotkeys;
 mod media_controls;
 mod models;
@@ -102,6 +104,11 @@ pub fn run() {
         .manage(media_controls::NowPlaying::default())
         .manage(hotkeys::Hotkeys::default())
         .setup(|app| {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                fullscreen_gap::fix(&window);
+            }
+
             let path = app.path().app_local_data_dir()?.join("tamaureus.db");
             let (state, set_aside) = match tauri::async_runtime::block_on(open_library(&path)) {
                 Ok(library) => library,
@@ -205,6 +212,8 @@ pub fn run() {
             utils::get_music_folder,
             window::set_unfinished_downloads,
             window::toggle_popout,
+            #[cfg(target_os = "macos")]
+            window::show_window_buttons,
             media_controls::set_now_playing,
             media_controls::set_media_options,
             hotkeys::get_hotkeys,

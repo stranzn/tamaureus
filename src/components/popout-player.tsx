@@ -98,6 +98,24 @@ function Grip(props: { isLarge: boolean }) {
   );
 }
 
+// Looks like the close button of macOS, whose own ones are hidden, see window.rs. It's as wide as
+// the grip, so it's above the dots and never on top of the cover
+function MacClose() {
+  return (
+    <button
+      class="group/close absolute top-0 left-0 z-10 flex size-7 items-center justify-center opacity-0
+        transition group-hover/popout:opacity-100 focus-visible:opacity-100"
+      onClick={() => void getCurrentWindow().close()}
+      aria-label="Close popout player"
+      title="Close"
+    >
+      <span class="flex size-3 items-center justify-center rounded-full bg-[#ff5f57] text-[#7a1410]">
+        <X size={8} class="opacity-0 group-hover/close:opacity-100" />
+      </span>
+    </button>
+  );
+}
+
 export default function PopoutPlayer() {
   const [state, setState] = createStore<PopoutState>({
     title: "Nothing playing",
@@ -334,7 +352,7 @@ export default function PopoutPlayer() {
             sliderClass={isSmall() ? "flex-1" : "w-40"}
           />
         </PopoutMenu>
-        {/* macOS has its own button, on the left */}
+        {/* macOS has it on the left, see MacClose */}
         <Show when={!isMac}>
           <button
             class={`relative z-10 ${windowButton} hover:bg-danger hover:text-on-status`}
@@ -348,7 +366,7 @@ export default function PopoutPlayer() {
       </div>
 
       {/* macOS resizes it by itself */}
-      <Show when={!isMac}>
+      <Show when={!isMac} fallback={<MacClose />}>
         <ResizeEdges />
       </Show>
     </div>

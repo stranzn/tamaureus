@@ -51,7 +51,36 @@ pub async fn toggle_popout(app: AppHandle) -> Result<(), String> {
     let popout = popout.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     #[cfg(not(target_os = "macos"))]
     let popout = popout.decorations(false);
-    popout.build().map(|_| ()).map_err(|e| e.to_string())
+    #[allow(unused_variables)]
+    let popout = popout.build().map_err(|e| e.to_string())?;
+    // they would be on top of the cover, the popout has its own close button
+    #[cfg(target_os = "macos")]
+    show_window_buttons(popout, false);
+    Ok(())
+}
+
+// The red, yellow and green buttons of macOS. The main window hides them in focus mode, see
+// title-bar.tsx. Only the buttons, as without its frame a window also loses the round corners and
+// can't be resized
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub fn show_window_buttons(window: tauri::WebviewWindow, visible: bool) {
+    use objc2::{msg_send, runtime::AnyObject};
+
+    let _ = window.clone().run_on_main_thread(move || {
+        let Ok(ns_window) = window.ns_window() else { return };
+        let ns_window = ns_window.cast::<AnyObject>();
+        // NSWindowCloseButton, NSWindowMiniaturizeButton and NSWindowZoomButton
+        for kind in 0..3usize {
+            // SAFETY: the window exists, and this is the main thread. A button can be missing
+            unsafe {
+                let button: *mut AnyObject = msg_send![ns_window, standardWindowButton: kind];
+                if !button.is_null() {
+                    let _: () = msg_send![button, setHidden: !visible];
+                }
+            }
+        }
+    });
 }
 
 pub fn on_event(window: &Window, event: &WindowEvent) {
